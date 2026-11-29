@@ -1,8 +1,3 @@
-/*
- * visualización de la ciudad con cubos de colores
- * basado en random_agents.js del profe, pero con los datos de city_server.py
- * calles, edificios, destinos, semáforos y coches se dibujan como cubos
- */
 
 'use strict';
 
@@ -12,10 +7,12 @@ import { M4 } from './libs/3d-lib';
 import { Scene3D } from './libs/scene3d';
 import { Object3D } from './libs/object3d';
 import { Camera3D } from './libs/camera3d';
+import { Light3D } from './libs/light3d';
 import { cubeFaceColors } from './libs/shapes';
 
-import vsGLSL from './assets/shaders/vs_color.glsl?raw';
-import fsGLSL from './assets/shaders/fs_color.glsl?raw';
+// shaders de iluminación 
+import vsGLSL from './assets/shaders/vs_phong_301.glsl?raw';
+import fsGLSL from './assets/shaders/fs_phong_301.glsl?raw';
 
 // dirección del servidor de la ciudad (city_server.py)
 const servidor = "http://localhost:8585/";
@@ -39,8 +36,10 @@ const opciones = {
 const scene = new Scene3D();
 let gl = undefined;
 let programa = undefined;
-// un cubo ya preparado para webgl por cada color
-const cubos = {};
+// los objetos lo comparten y cambian solo su color
+let cubo = undefined;
+// la luz general de la ciudad (el sol)
+let sol = undefined;
 
 // alto del mapa, para voltear el eje z
 let altoMapa = 0;
@@ -56,67 +55,40 @@ let corriendo = true;
 
 
 //& pide algo al servidor y regresa la respuesta ya convertida de JSON
-//in: la ruta del servidor (por ejemplo "getCars") y si es POST
-//out: los datos que regresó el servidor
+//in: la ruta del servidor y si es POST. out: los datos que regresó el server
 async function pedir(ruta, post = false) {
   const respuesta = await fetch(servidor + ruta, { method: post ? 'POST' : 'GET' });
   return await respuesta.json();
 }
 
 //& convierte una celda de mesa al lugar en el mundo 3d
-//in: la x y la z que manda el servidor
-//out: la x y la z en webgl
+//in: la x y la z que manda el servidor. out: la x y la z en webgl
 function aMundo(x, z) {
-  // el servidor manda z = y de mesa (crece hacia arriba del mapa);
-  // se voltea para que la cámara vea la ciudad igual que el archivo del mapa
   return [x, altoMapa - 1 - z];
 }
 
-//& prepara un cubo de un solo color para webgl
-//in: el color
-//out: el objeto con el cubo listo para dibujarse
-function crearCubo(color) {
-  const arrays = cubeFaceColors(1);
-  // todas las caras llevan el mismo color, pero un poco más oscuro en los lados
-  // para que se note el volumen (todavía no hay iluminación)
-  // orden de las caras en shapes.js: frente, atrás, arriba, abajo, derecha, izquierda
-  const brillo = [0.8, 0.8, 1.0, 0.5, 0.65, 0.65];
-  arrays.a_color.data = [];
-  for (let cara = 0; cara < 6; cara++) {
-    // cada cara tiene 4 vértices
-    for (let v = 0; v < 4; v++) {
-      arrays.a_color.data.push(color[0] * brillo[cara], color[1] * brillo[cara], color[2] * brillo[cara], color[3]);
-    }
-  }
-  const cubo = new Object3D(-1);
-  cubo.arrays = arrays;
-  cubo.bufferInfo = twgl.createBufferInfoFromArrays(gl, arrays);
-  cubo.vao = twgl.createVAOFromBufferInfo(gl, programa, cubo.bufferInfo);
-  return cubo;
+//& prepara el cubo base para webgl 
+//in: nada. out: el objeto con el cubo listo para dibujarse
+function crearCubo() {
+  const base = new Object3D(-1);
+  base.arrays = cubeFaceColors(1);
+  base.bufferInfo = twgl.createBufferInfoFromArrays(gl, base.arrays);
+  base.vao = twgl.createVAOFromBufferInfo(gl, programa, base.bufferInfo);
+  return base;
 }
 
-//& crea un objeto 3d con la forma y el color de un cubo base
-//in: el id, la posición (x, y, z), el tamaño (x, y, z) y el tipo de color
-//out: el objeto 3d
+//& crea un cubo con el color de su tipo
+//in: el id, la posición (x, y, z), el tamaño (x, y, z) y el tipo de color. out: el objeto 3d
 function crearObjeto(id, posicion, escala, tipo) {
-  const objeto = new Object3D(id, posicion, [0, 0, 0], escala);
-  usarColor(objeto, tipo);
+  const objeto = new Object3D(id, posicion, [0, 0, 0], escala, COLORES[tipo]);
+  objeto.bufferInfo = cubo.bufferInfo;
+  objeto.vao = cubo.vao;
   return objeto;
 }
 
-//& cambia el color de un objeto usando el cubo de ese color
-//in: el objeto y el tipo de color
-//out: nada
-function usarColor(objeto, tipo) {
-  objeto.bufferInfo = cubos[tipo].bufferInfo;
-  objeto.vao = cubos[tipo].vao;
-}
-
 //& pide al servidor las cosas que no se mueven y las agrega a la escena
-//in: nada
-//out: nada
+//in: nada. out: nada
 async function cargarFijos() {
-  // los cubos del profe miden 2 de lado, por eso las escalas son la mitad del tamaño real
   const calles = await pedir("getRoads");
   for (const c of calles.positions) {
     const [x, z] = aMundo(c.x, c.z);
@@ -146,12 +118,11 @@ async function cargarFijos() {
 }
 
 //& pide al servidor dónde están los coches y el color de los semáforos
-//in: nada
-//out: nada
+//in: nada. out: nada
 async function actualizarAgentes() {
   const luces = await pedir("getTrafficLights");
   for (const s of luces.positions) {
-    usarColor(semaforos[s.id], s.verde ? "verde" : "rojo");
+    semaforos[s.id].color = s.verde ? COLORES.verde : COLORES.rojo;
   }
 
   const datos = await pedir("getCars");
@@ -160,19 +131,17 @@ async function actualizarAgentes() {
     const [x, z] = aMundo(c.x, c.z);
     vistos[c.id] = true;
     if (coches[c.id] == undefined) {
-      // coche nuevo: aparece donde está, sin animación
-      coches[c.id] = crearObjeto(c.id, [x, 0.3, z], [0.4, 0.2, 0.25], "coche");
+      coches[c.id] = crearObjeto(c.id, [x, 0.3, z], [0.4, 0.2, 0.25], "coche"); //cohce nuevo: aparece donde está, sin animación
       coches[c.id].desde = [x, z];
     } else {
-      // coche que ya existía: se anima desde donde estaba hasta su celda nueva
-      coches[c.id].desde = [coches[c.id].hasta[0], coches[c.id].hasta[1]];
+      coches[c.id].desde = [coches[c.id].hasta[0], coches[c.id].hasta[1]]; //coche existente: se anima desde donde estaba hasta su celda nueva
     }
     coches[c.id].hasta = [x, z];
     // el cubo es más largo en x; se gira 90 grados si va hacia arriba o abajo del mapa
     coches[c.id].rotRad.y = (c.direccion == "Up" || c.direccion == "Down") ? Math.PI / 2 : 0;
   }
 
-  // los coches que ya no vinieron llegaron a su destino y se quitan
+  // los coches llegaron a su destino y se quitan
   for (const id in coches) {
     if (!vistos[id]) {
       delete coches[id];
@@ -181,8 +150,7 @@ async function actualizarAgentes() {
 }
 
 //& avanza la simulación un step en el servidor y pide los datos nuevos
-//in: nada
-//out: nada
+//in: nada. out: nada
 async function avanzar() {
   const resultado = await pedir("update");
   corriendo = resultado.running;
@@ -192,23 +160,33 @@ async function avanzar() {
     `step ${resultado.currentStep} · ${Object.keys(coches).length} coches · ${resultado.cochesLlegaron} llegaron${textoEstado}`;
 }
 
-//& dibuja un objeto con su matriz de transformación (escala, rotación y traslación)
-//in: el objeto y la matriz de vista-proyección
-//out: nada
+//& dibuja un objeto con su matriz de transformación y su material
+//in: el objeto y la matriz de vista-proyección. out: nada
 function dibujarObjeto(objeto, viewProjection) {
-  let transformacion = M4.identity();
-  transformacion = M4.multiply(M4.scale(objeto.scaArray), transformacion);
-  transformacion = M4.multiply(M4.rotationY(objeto.rotRad.y), transformacion);
-  transformacion = M4.multiply(M4.translation(objeto.posArray), transformacion);
+  // matriz del mundo. primero escala, luego gira y al final se mueve a su lugar
+  let mundo = M4.identity();
+  mundo = M4.multiply(M4.scale(objeto.scaArray), mundo);
+  mundo = M4.multiply(M4.rotationY(objeto.rotRad.y), mundo);
+  mundo = M4.multiply(M4.translation(objeto.posArray), mundo);
 
-  twgl.setUniforms(programa, { u_transforms: M4.multiply(viewProjection, transformacion) });
+  // matriz para las normales: la inversa transpuesta del mundo
+  const normales = M4.transpose(M4.inverse(mundo));
+
+  twgl.setUniforms(programa, {
+    u_world: mundo,
+    u_worldInverseTransform: normales,
+    u_worldViewProjection: M4.multiply(viewProjection, mundo),
+    u_ambientColor: objeto.color,
+    u_diffuseColor: objeto.color,
+    u_specularColor: objeto.color,
+    u_shininess: objeto.shininess,
+  });
   gl.bindVertexArray(objeto.vao);
   twgl.drawBufferInfo(gl, objeto.bufferInfo);
 }
 
 //& arma la matriz de la cámara y de la perspectiva
-//in: nada
-//out: la matriz de vista-proyección
+//in: nada. out: la matriz de vista-proyección
 function vistaProyeccion() {
   const fov = 60 * Math.PI / 180;
   const aspecto = gl.canvas.clientWidth / gl.canvas.clientHeight;
@@ -218,8 +196,7 @@ function vistaProyeccion() {
 }
 
 //& dibuja la escena en cada cuadro y pide un step nuevo cuando pasa el tiempo de un step
-//in: nada
-//out: nada
+//in: nada. out: nada
 async function dibujarEscena() {
   const ahora = Date.now();
   transcurrido += ahora - antes;
@@ -237,6 +214,15 @@ async function dibujarEscena() {
   scene.camera.checkKeys();
   const viewProjection = vistaProyeccion();
   gl.useProgram(programa.program);
+
+  // uniforms de las luces
+  twgl.setUniforms(programa, {
+    u_lightWorldPosition: sol.posArray,
+    u_viewWorldPosition: scene.camera.posArray,
+    u_ambientLight: sol.ambient,
+    u_diffuseLight: sol.diffuse,
+    u_specularLight: sol.specular,
+  });
 
   for (const objeto of fijos) {
     dibujarObjeto(objeto, viewProjection);
@@ -261,40 +247,58 @@ async function dibujarEscena() {
 }
 
 //& prepara la cámara apuntando al centro de la ciudad
-//in: el ancho y el alto del mapa
-//out: nada
+//in: el ancho y el alto del mapa. out: nada
 function prepararCamara(ancho, alto) {
-  // distancia 35, sin girar, inclinada unos 50 grados, viendo al centro del mapa
   const camara = new Camera3D(0, 35, 0, 0.9, [0, 0, 10], [ancho / 2, 0, alto / 2]);
   scene.setCamera(camara);
   scene.camera.setupControls();
 }
 
-//& menú para cambiar la velocidad y pausar
-//in: nada
-//out: nada
+//& crea la luz general (el sol) arriba de la ciudad
+//in: el ancho y el alto del mapa. out: nada
+function prepararLuz(ancho, alto) {
+  sol = new Light3D(
+    0,
+    [ancho / 2 + 10, 30, alto / 2 + 10], // posición
+    [0.35, 0.35, 0.35, 1.0], // ambiental
+    [1.0, 1.0, 1.0, 1.0], // difusa
+    [0.3, 0.3, 0.3, 1.0], // especular
+  );
+  scene.addLight(sol);
+}
+
+//& menú para cambiar la velocidad, pausar y mover la luz
+//in: nada. out: nada
 function prepararMenu() {
   const gui = new GUI();
   gui.add(opciones, 'msPorStep', 50, 1000).step(10).name('ms por step');
   gui.add(opciones, 'pausa').name('pausa');
+
+  // controles de la luz
+  const carpetaLuz = gui.addFolder('Luz:');
+  carpetaLuz.add(sol.position, 'x', -20, 60).decimals(1);
+  carpetaLuz.add(sol.position, 'y', 1, 60).decimals(1);
+  carpetaLuz.add(sol.position, 'z', -20, 60).decimals(1);
+  carpetaLuz.addColor(sol, 'ambient');
+  carpetaLuz.addColor(sol, 'diffuse');
+  carpetaLuz.addColor(sol, 'specular');
+  carpetaLuz.close();
 }
 
 //& arranca todo: webgl, el modelo en el servidor, la escena y el ciclo de dibujo
-//in: nada
-//out: nada
+//in: nada. out: nada
 async function main() {
   const canvas = document.querySelector('canvas');
   gl = canvas.getContext('webgl2');
   programa = twgl.createProgramInfo(gl, [vsGLSL, fsGLSL]);
 
-  for (const tipo in COLORES) {
-    cubos[tipo] = crearCubo(COLORES[tipo]);
-  }
+  cubo = crearCubo();
 
   try {
     const mapa = await pedir("init", true);
     altoMapa = mapa.height;
     prepararCamara(mapa.width, mapa.height);
+    prepararLuz(mapa.width, mapa.height);
     await cargarFijos();
     await actualizarAgentes();
   } catch (error) {
