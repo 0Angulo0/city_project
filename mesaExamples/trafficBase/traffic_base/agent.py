@@ -1,9 +1,6 @@
 from mesa.discrete_space import FixedAgent
 
 class Traffic_Light(FixedAgent):
-    """
-    Traffic light. Where the traffic lights are in the grid.
-    """
     #& crea un semáforo
     #in: el modelo, su celda, si empieza en verde y cada cuántos steps cambia de color. out: nada
     def __init__(self, model, cell, state = False, timeToChange = 10):
