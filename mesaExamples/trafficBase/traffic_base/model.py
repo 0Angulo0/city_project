@@ -12,9 +12,8 @@ MAP_FILE = "city_files/2025_base.txt"
 class CityModel(Model):
 
     #& crea el modelo de la ciudad a partir del mapa y construye el grafo de calles
-    #in: número de agentes, semilla aleatoria
-    #out: nada 
-    def __init__(self, N, seed=42):
+    #in: número de agentes, semilla aleatoria, el archivo del mapa y cada cuántos steps salen coches. out: nada
+    def __init__(self, N, seed=42, archivoMapa=MAP_FILE, intervaloCoches=10):
 
         super().__init__(seed=seed)
 
@@ -30,7 +29,7 @@ class CityModel(Model):
         self.static_map = {}
 
         #cada carácter del archivo de mapa representa un agente
-        with open(MAP_FILE) as baseFile:
+        with open(archivoMapa) as baseFile:
             # splitlines separa las filas sin dejarles el \n al final
             lines = baseFile.read().splitlines()
             self.width = len(lines[0])
@@ -93,6 +92,11 @@ class CityModel(Model):
 
         self.running = True
 
+        #los primeros coches salen desde el inicio para que el mapa no arranque vacío
+        self.intervaloCoches = intervaloCoches
+        if self.intervaloCoches > 0:
+            self.crearCochesEnInicios()
+
     #& crea un coche en una celda con un destino, sin destino elige uno al azar
     #in: la celda donde aparece el coche y su destino (opcional)
     #out: el coche creado
@@ -101,8 +105,27 @@ class CityModel(Model):
             destino = self.random.choice(self.destinations)
         return Car(self, celda, destino)
 
+    #& crea un coche en cada esquina que esté libre; si ninguna está libre, la simulación se detiene
+    #in: nada
+    #out: cuántos coches se crearon
+    def crearCochesEnInicios(self):
+        creados = 0
+        for celda in self.start_cells:
+            if not any(isinstance(agente, Car) for agente in celda.agents):
+                self.crearCoche(celda)
+                creados += 1
+
+        #condición de paro: el tráfico ya llenó todas las entradas de la ciudad
+        if creados == 0:
+            self.running = False
+        return creados
+
     #& avanza el modelo un step
     #in: nada
     #out: nada
     def step(self):
         self.agents.shuffle_do("step")
+
+        #cada intervaloCoches steps salen coches nuevos (mesa ya sumó 1 a self.steps antes de llamar a step)
+        if self.intervaloCoches > 0 and self.steps % self.intervaloCoches == 0:
+            self.crearCochesEnInicios()
