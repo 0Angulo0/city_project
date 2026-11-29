@@ -1,0 +1,131 @@
+from mesa import Model
+from mesa.discrete_space import OrthogonalMooreGrid
+from .agent import *
+from .car import Car
+from .graph import matrizEstados, inferirDireccionSemaforo
+import json
+
+# mapa que se usa en la simulación
+MAP_FILE = "city_files/2025_base.txt"
+
+
+class CityModel(Model):
+
+    #& crea el modelo de la ciudad a partir del mapa y construye el grafo de calles
+    #in: número de agentes, semilla aleatoria, el archivo del mapa y cada cuántos steps salen coches. out: nada
+    def __init__(self, N, seed=42, archivoMapa=MAP_FILE, intervaloCoches=10):
+
+        super().__init__(seed=seed)
+
+        #el diccionario traduce cada carácter del mapa al agente que le corresponde
+        with open("city_files/mapDictionary.json") as dictFile:
+            dataDictionary = json.load(dictFile)
+
+        self.num_agents = N
+        self.traffic_lights = []
+        self.destinations = []
+
+        #mapa estático, lo usa el grafo para saber qué hay en cada celda
+        self.static_map = {}
+
+        #cada carácter del archivo de mapa representa un agente
+        with open(archivoMapa) as baseFile:
+            # splitlines separa las filas sin dejarles el \n al final
+            lines = baseFile.read().splitlines()
+            self.width = len(lines[0])
+            self.height = len(lines)
+
+            self.grid = OrthogonalMooreGrid(
+                [self.width, self.height], capacity=100, torus=False, random=self.random
+            )
+
+            #recorre cada carácter del mapa y crea el agente correspondiente
+            for r, row in enumerate(lines):
+                for c, col in enumerate(row):
+
+                    #la fila 0 del archivo es la de arriba, pero en mesa crece hacia arriba
+                    coord = (c, self.height - r - 1)
+                    cell = self.grid[coord]
+
+                    if col in ["v", "^", ">", "<"]:
+                        agent = Road(self, cell, dataDictionary[col])
+
+                    elif col in ["S", "s"]:
+                        agent = Traffic_Light(
+                            self,
+                            cell,
+                            False if col == "S" else True,
+                            int(dataDictionary[col]),
+                        )
+                        self.traffic_lights.append(agent)
+
+                    elif col == "#":
+                        agent = Obstacle(self, cell)
+
+                    elif col == "D":
+                        agent = Destination(self, cell)
+                        self.destinations.append(agent)
+
+                    self.static_map[coord] = agent
+
+        #! el mapa no trae la dirección de los semáforos, se deduce de sus calles vecinas
+        for light in self.traffic_lights:
+            light.direction = inferirDireccionSemaforo(self.static_map, light.cell.coordinate)
+
+        #los puntos de inicio son las 4 esquinas del mapa 
+        corners = [
+            (0, 0),
+            (self.width - 1, 0),
+            (0, self.height - 1),
+            (self.width - 1, self.height - 1),
+        ]
+        self.start_cells = [
+            self.grid[coord] for coord in corners
+            if isinstance(self.static_map.get(coord), (Road, Traffic_Light))
+        ]
+
+        #matriz de estados S
+        self.estados = matrizEstados(self.static_map, (self.width, self.height))
+
+        #coches que ya llegaron a su destino
+        self.cochesLlegaron = 0
+
+        self.running = True
+
+        #los primeros coches salen desde el inicio para que el mapa no arranque vacío
+        self.intervaloCoches = intervaloCoches
+        if self.intervaloCoches > 0:
+            self.crearCochesEnInicios()
+
+    #& crea un coche en una celda con un destino, sin destino elige uno al azar
+    #in: la celda donde aparece el coche y su destino (opcional)
+    #out: el coche creado
+    def crearCoche(self, celda, destino=None):
+        if destino is None:
+            destino = self.random.choice(self.destinations)
+        return Car(self, celda, destino)
+
+    #& crea un coche en cada esquina que esté libre; si ninguna está libre, la simulación se detiene
+    #in: nada
+    #out: cuántos coches se crearon
+    def crearCochesEnInicios(self):
+        creados = 0
+        for celda in self.start_cells:
+            if not any(isinstance(agente, Car) for agente in celda.agents):
+                self.crearCoche(celda)
+                creados += 1
+
+        #condición de paro: el tráfico ya llenó todas las entradas de la ciudad
+        if creados == 0:
+            self.running = False
+        return creados
+
+    #& avanza el modelo un step
+    #in: nada
+    #out: nada
+    def step(self):
+        self.agents.shuffle_do("step")
+
+        #cada intervaloCoches steps salen coches nuevos (mesa ya sumó 1 a self.steps antes de llamar a step)
+        if self.intervaloCoches > 0 and self.steps % self.intervaloCoches == 0:
+            self.crearCochesEnInicios()
