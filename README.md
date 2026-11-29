@@ -41,7 +41,6 @@ Todo se corre desde la carpeta principal del repositorio.
     * `dstar_lite.py`: el algoritmo D* Lite con el que cada coche calcula y repara su ruta.
 * **📂 [server](./server)**
     * `city_server.py`: servidor en Flask que conecta el modelo de Mesa con WebGL.
-    * `server.py`: vista 2D del modelo con Solara (la del código base).
 * **📂 [tests](./tests)**: pruebas del mapa (`test_map.py`), de los coches (`test_cars.py`) y de los semáforos (`test_lights.py`). HECHOS CON AYUDA DE IA PARA REVISAR PROBLEMAS EN EL CÓDIGO
 * **📂 [visualizacion](./visualizacion)**: visualización 3D en WebGL.
     * `city.html`, `city.js`: página y código del cliente.
