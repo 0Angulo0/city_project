@@ -10,9 +10,9 @@ import { Camera3D } from './libs/camera3d';
 import { Light3D } from './libs/light3d';
 import { cubeFaceColors } from './libs/shapes';
 
-// shaders de iluminación 
-import vsGLSL from './assets/shaders/vs_phong_301.glsl?raw';
-import fsGLSL from './assets/shaders/fs_phong_301.glsl?raw';
+// shaders de iluminación: phong con el sol más una luz por semáforo
+import vsGLSL from './assets/shaders/vs_ciudad.glsl?raw';
+import fsGLSL from './assets/shaders/fs_ciudad.glsl?raw';
 
 // dirección del servidor de la ciudad (city_server.py)
 const servidor = "http://localhost:8585/";
@@ -32,6 +32,17 @@ const opciones = {
   msPorStep: 300,   // cuánto tarda cada step en la animación
   pausa: false,
 };
+
+// luces de los semáforos
+const lucesSemaforos = {
+  intensidad: 3.0, // por el color 
+  constant: 1.0,    
+  linear: 0.5,
+  quadratic: 0.5,
+};
+
+// los objetos normales no emiten luz
+const NEGRO = [0, 0, 0, 1];
 
 const scene = new Scene3D();
 let gl = undefined;
@@ -112,8 +123,11 @@ async function cargarFijos() {
     const [x, z] = aMundo(s.x, s.z);
     // la celda del semáforo también es calle
     fijos.push(crearObjeto("piso" + s.id, [x, 0, z], [0.5, 0.05, 0.5], "calle"));
-    // el foco flota arriba de la calle para que los coches pasen debajo
+    // el foco flota arriba de la calle para que los coches pasen debajo;
+    // ahí mismo está su luz puntual
     semaforos[s.id] = crearObjeto(s.id, [x, 1.5, z], [0.2, 0.2, 0.2], s.verde ? "verde" : "rojo");
+    // el foco brilla con su propio color (emisivo), para que se lea de lejos
+    semaforos[s.id].emisivo = semaforos[s.id].color;
   }
 }
 
@@ -123,6 +137,7 @@ async function actualizarAgentes() {
   const luces = await pedir("getTrafficLights");
   for (const s of luces.positions) {
     semaforos[s.id].color = s.verde ? COLORES.verde : COLORES.rojo;
+    semaforos[s.id].emisivo = semaforos[s.id].color;
   }
 
   const datos = await pedir("getCars");
@@ -172,6 +187,7 @@ function dibujarObjeto(objeto, viewProjection) {
   // matriz para las normales: la inversa transpuesta del mundo
   const normales = M4.transpose(M4.inverse(mundo));
 
+  //uniforms de objetos
   twgl.setUniforms(programa, {
     u_world: mundo,
     u_worldInverseTransform: normales,
@@ -180,6 +196,8 @@ function dibujarObjeto(objeto, viewProjection) {
     u_diffuseColor: objeto.color,
     u_specularColor: objeto.color,
     u_shininess: objeto.shininess,
+    // solo los semáforos tienen emisivo
+    u_emisivo: objeto.emisivo || NEGRO,
   });
   gl.bindVertexArray(objeto.vao);
   twgl.drawBufferInfo(gl, objeto.bufferInfo);
@@ -215,13 +233,29 @@ async function dibujarEscena() {
   const viewProjection = vistaProyeccion();
   gl.useProgram(programa.program);
 
-  // uniforms de las luces
+  // las luces de los semáforos van en dos arreglos largos 
+  let posicionesSemaforos = [];
+  let coloresSemaforos = [];
+  for (const id in semaforos) {
+    const s = semaforos[id];
+    posicionesSemaforos = posicionesSemaforos.concat(s.posArray);
+    const k = lucesSemaforos.intensidad;
+    coloresSemaforos = coloresSemaforos.concat([s.color[0] * k, s.color[1] * k, s.color[2] * k, 1.0]);
+  }
+
+  // uniforms de las luces del sol y de los semaforos
   twgl.setUniforms(programa, {
     u_lightWorldPosition: sol.posArray,
     u_viewWorldPosition: scene.camera.posArray,
     u_ambientLight: sol.ambient,
     u_diffuseLight: sol.diffuse,
     u_specularLight: sol.specular,
+    u_numSemaforos: Object.keys(semaforos).length,
+    u_posicionesSemaforos: posicionesSemaforos,
+    u_coloresSemaforos: coloresSemaforos,
+    u_constant: lucesSemaforos.constant,
+    u_linear: lucesSemaforos.linear,
+    u_quadratic: lucesSemaforos.quadratic,
   });
 
   for (const objeto of fijos) {
