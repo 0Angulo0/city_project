@@ -17,6 +17,8 @@ in vec3 v_normal;
 in vec3 v_surfaceToLight;
 in vec3 v_surfaceToView;
 in vec3 v_worldPosition;
+//el color final del material es: color del objeto × color del vértice
+in vec4 v_color;
 
 // el sol blanco
 uniform vec4 u_ambientLight;
@@ -48,7 +50,7 @@ out vec4 outColor;
 vec4 difusaEspecular(vec3 normal, vec3 haciaLuz, vec3 haciaCamara, vec4 colorDifuso, vec4 colorEspecular) {
     // difusa: brilla más de frente
     float lambert = max(dot(normal, haciaLuz), 0.0);
-    vec4 difusa = lambert * colorDifuso * u_diffuseColor;
+    vec4 difusa = lambert * colorDifuso * u_diffuseColor * v_color;
 
     // especular: el brillo que rebota directo a la cámara
     vec3 reflejo = reflect(-haciaLuz, normal);
@@ -56,7 +58,7 @@ vec4 difusaEspecular(vec3 normal, vec3 haciaLuz, vec3 haciaCamara, vec4 colorDif
     if (lambert > 0.0) {
         especular = pow(max(dot(haciaCamara, reflejo), 0.0), u_shininess);
     }
-    return difusa + especular * colorEspecular * u_specularColor;
+    return difusa + especular * colorEspecular * u_specularColor * v_color;
 }
 
 void main() {
@@ -66,7 +68,7 @@ void main() {
     vec3 haciaSol = normalize(v_surfaceToLight);
 
     // 1. ambiental: la luz que llega a todas las caras por igual
-    vec4 color = u_ambientLight * u_ambientColor;
+    vec4 color = u_ambientLight * u_ambientColor * v_color;
 
     // 2. el sol blanco, sin atenuación
     color += difusaEspecular(normal, haciaSol, haciaCamara, u_diffuseLight, u_specularLight);

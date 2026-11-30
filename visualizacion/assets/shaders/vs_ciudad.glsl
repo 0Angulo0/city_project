@@ -3,6 +3,8 @@
 // vertex shader del sol y semaforo
 in vec4 a_position;
 in vec3 a_normal;
+// color de cada vértice
+in vec4 a_color;
 
 // uniforms de la escena
 uniform vec3 u_lightWorldPosition;
@@ -17,8 +19,12 @@ out vec3 v_normal;
 out vec3 v_surfaceToLight;
 out vec3 v_surfaceToView;
 out vec3 v_worldPosition;
+out vec4 v_color;
 
 void main() {
+    // 0. el color del vértice pasa tal cual al fragment shader
+    v_color = a_color;
+
     // 1. posición del vértice en pantalla
     gl_Position = u_worldViewProjection * a_position;
 
