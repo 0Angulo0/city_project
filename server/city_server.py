@@ -1,3 +1,4 @@
+# con base en el código de Octavio Navarro (agents_server.py)
 #servidor flask que conecta el modelo de la ciudad (mesa) con la visualización en webgl
 
 import argparse

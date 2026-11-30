@@ -1,4 +1,5 @@
 #version 300 es
+// con base en el código de Gilberto Echeverría
 // vertex shader del sol y semaforo
 in vec4 a_position;
 in vec3 a_normal;

@@ -1,4 +1,5 @@
 #version 300 es
+// con base en el código de Gilberto Echeverría
 // la fórmula de difusa + especular es la MISMA para todas las luces;
 // entre el sol y un semáforo solo cambian tres cosas:
 //   - de dónde viene la luz: del sol o de la posición de ese semáforo

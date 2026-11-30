@@ -1,3 +1,4 @@
+# con base en el código base de la clase (Octavio Navarro)
 from mesa.discrete_space import FixedAgent
 
 class Traffic_Light(FixedAgent):
