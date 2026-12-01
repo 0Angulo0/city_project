@@ -15,7 +15,7 @@ class CityModel(Model):
 
     #& crea el modelo de la ciudad a partir del mapa y construye el grafo de calles
     #in: número de agentes, semilla aleatoria, el archivo del mapa y cada cuántos steps salen coches. out: nada
-    def __init__(self, N, seed=42, archivoMapa=MAP_FILE, intervaloCoches=10):
+    def __init__(self, N, seed=42, archivoMapa=MAP_FILE, intervaloCoches=10, cochesPorEsquina=1):
 
         super().__init__(seed=seed)
 
@@ -98,6 +98,11 @@ class CityModel(Model):
 
         self.running = True
 
+        #cuántos coches suma cada esquina en cada salida
+        self.cochesPorEsquina = cochesPorEsquina
+        #coches que esperan para salir en cada esquina (misma posición que start_cells)
+        self.pendientes = [0] * len(self.start_cells)
+
         #los primeros coches salen desde el inicio para que el mapa no arranque vacío
         self.intervaloCoches = intervaloCoches
         if self.intervaloCoches > 0:
@@ -114,32 +119,46 @@ class CityModel(Model):
         self.cochesTotal += 1
         return coche
 
-    #& crea un coche en cada esquina que esté libre; si ninguna está libre, la simulación se detiene
+    #& en una salida cada esquina suma sus coches a la fila y luego se sueltan los que se puedan; si ninguna esquina está libre, la simulación se detiene
     #in: nada
     #out: cuántos coches se crearon
     def crearCochesEnInicios(self):
-        creados = 0
-        for celda in self.start_cells:
-            if not any(isinstance(agente, Car) for agente in celda.agents):
-                self.crearCoche(celda)
-                creados += 1
-                
-        #cuántos coches entraron en esta salida
-        self.cochesEntrando = creados
+        for i in range(len(self.pendientes)):
+            self.pendientes[i] += self.cochesPorEsquina
+
+        creados = self.liberarCoches()
 
         #condición de paro: el tráfico ya llenó todas las entradas de la ciudad
         if creados == 0:
             self.running = False
         return creados
 
+    #& suelta un coche de la fila de cada esquina que tenga espera y su celda libre
+    #in: nada
+    #out: cuántos coches se crearon
+    def liberarCoches(self):
+        creados = 0
+        for i, celda in enumerate(self.start_cells):
+            if self.pendientes[i] > 0 and not any(isinstance(agente, Car) for agente in celda.agents):
+                self.crearCoche(celda)
+                self.pendientes[i] -= 1
+                creados += 1
+
+        #cuántos coches entraron en este step
+        self.cochesEntrando += creados
+        return creados
+    
     #& avanza el modelo un step
     #in: nada
     #out: nada
     def step(self):
-        #si en este step no salen coches, entrando queda en 0
+        #si en este step no entra ningún coche, entrando queda en 0
         self.cochesEntrando = 0
         self.agents.shuffle_do("step")
 
-        #cada intervaloCoches steps salen coches nuevos (mesa ya sumó 1 a self.steps antes de llamar a step)
+        #cada intervaloCoches steps las esquinas suman coches a su fila (mesa ya sumó 1 a self.steps antes de llamar a step)
         if self.intervaloCoches > 0 and self.steps % self.intervaloCoches == 0:
             self.crearCochesEnInicios()
+        else:
+            #los coches que quedaron esperando salen en cuanto se libera su esquina
+            self.liberarCoches()

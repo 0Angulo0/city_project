@@ -40,6 +40,8 @@ const BLANCO = [1, 1, 1, 1];
 const opciones = {
   msPorStep: 300, // cuánto tarda cada step en la animación
   pausa: false,
+  intervaloCoches: 10, // cada cuántos steps salen coches
+  cochesPorEsquina: 1, // cuántos coches suma cada esquina en cada salida
 };
 
 // luces de los semáforos
@@ -508,12 +510,23 @@ function prepararLuz(ancho, alto) {
   scene.addLight(sol);
 }
 
+//& manda al servidor cada cuántos steps salen coches y cuántos suma cada esquina
+//in: nada. out: nada
+async function enviarConfig() {
+  await pedir(`config?intervalo=${opciones.intervaloCoches}&cochesPorEsquina=${opciones.cochesPorEsquina}`);
+}
+
 //& menú para cambiar la velocidad, pausar y mover la luz
 //in: nada. out: nada
 function prepararMenu() {
   const gui = new GUI();
   gui.add(opciones, 'msPorStep', 50, 1000).step(10).name('ms por step');
   gui.add(opciones, 'pausa').name('pausa');
+  
+  // controles de los coches: slider o se puede escribir el número
+  const carpetaCoches = gui.addFolder('Coches:');
+  carpetaCoches.add(opciones, 'intervaloCoches', 1, 50).step(1).name('cada cuántos steps').onFinishChange(enviarConfig);
+  carpetaCoches.add(opciones, 'cochesPorEsquina', 1, 10).step(1).name('coches por esquina').onFinishChange(enviarConfig);
 
   // controles de la luz
   const carpetaLuz = gui.addFolder('Luz:');
@@ -552,6 +565,8 @@ async function main() {
     prepararLuz(mapa.width, mapa.height);
     await cargarFijos();
     await actualizarAgentes();
+    //el /init reinicia el modelo con los valores del servidor, así que se le vuelven a mandar los del menú
+    await enviarConfig();
   } catch (error) {
     document.getElementById("info").textContent = "no se pudo conectar con city_server.py (¿está corriendo?)";
     console.log(error);

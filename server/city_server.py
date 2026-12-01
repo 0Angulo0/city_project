@@ -2,7 +2,7 @@
 #servidor flask que conecta el modelo de la ciudad (mesa) con la visualización en webgl
 
 import argparse
-from flask import Flask, jsonify
+from flask import Flask, jsonify, request
 from flask_cors import CORS
 
 #& importamos los agentes para usar sus funciones
@@ -135,6 +135,19 @@ def actualizar():
         "cochesEntrando": modelo.cochesEntrando,
         "cochesTotal": modelo.cochesTotal,
     })
+
+#& cambia en vivo cada cuántos steps salen coches y cuántos suma cada esquina
+#in: intervalo y cochesPorEsquina en la url. out: JSON con los valores que quedaron
+@app.route("/config")
+def configurar():
+    intervalo = request.args.get("intervalo", type=int)
+    cantidad = request.args.get("cochesPorEsquina", type=int)
+    #el intervalo no puede ser menor a 1 porque se usa en un módulo
+    if intervalo is not None and intervalo >= 1:
+        modelo.intervaloCoches = intervalo
+    if cantidad is not None and cantidad >= 1:
+        modelo.cochesPorEsquina = cantidad
+    return jsonify({"intervaloCoches": modelo.intervaloCoches, "cochesPorEsquina": modelo.cochesPorEsquina})
 
 #& lee los parámetros, crea el modelo y levanta el servidor
 #in: nada. out: nada
