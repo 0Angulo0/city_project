@@ -91,6 +91,10 @@ class CityModel(Model):
 
         #coches que ya llegaron a su destino
         self.cochesLlegaron = 0
+        #coches creados en total desde que empezó la simulación
+        self.cochesTotal = 0
+        #coches que entraron al mapa en este step
+        self.cochesEntrando = 0
 
         self.running = True
 
@@ -105,7 +109,10 @@ class CityModel(Model):
     def crearCoche(self, celda, destino=None):
         if destino is None:
             destino = self.random.choice(self.destinations)
-        return Car(self, celda, destino)
+        coche = Car(self, celda, destino)
+        #cada coche creado se suma al total
+        self.cochesTotal += 1
+        return coche
 
     #& crea un coche en cada esquina que esté libre; si ninguna está libre, la simulación se detiene
     #in: nada
@@ -116,6 +123,9 @@ class CityModel(Model):
             if not any(isinstance(agente, Car) for agente in celda.agents):
                 self.crearCoche(celda)
                 creados += 1
+                
+        #cuántos coches entraron en esta salida
+        self.cochesEntrando = creados
 
         #condición de paro: el tráfico ya llenó todas las entradas de la ciudad
         if creados == 0:
@@ -126,6 +136,8 @@ class CityModel(Model):
     #in: nada
     #out: nada
     def step(self):
+        #si en este step no salen coches, entrando queda en 0
+        self.cochesEntrando = 0
         self.agents.shuffle_do("step")
 
         #cada intervaloCoches steps salen coches nuevos (mesa ya sumó 1 a self.steps antes de llamar a step)

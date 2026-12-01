@@ -61,3 +61,11 @@ canvas {
 #backButton {
     margin: 10px;
 }
+
+#metricas{
+  display: flex;
+  flex-direction: row;
+  gap: 20px;
+  margin-left: 40px;
+  font-size: 14px;
+}

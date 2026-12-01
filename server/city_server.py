@@ -131,6 +131,9 @@ def actualizar():
         "currentStep": modelo.steps,
         "running": modelo.running,
         "cochesLlegaron": modelo.cochesLlegaron,
+        "cochesEnMapa": len(modelo.agents_by_type.get(Car, [])), #coches vivos ahorita
+        "cochesEntrando": modelo.cochesEntrando,
+        "cochesTotal": modelo.cochesTotal,
     })
 
 #& lee los parámetros, crea el modelo y levanta el servidor

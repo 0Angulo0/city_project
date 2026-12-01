@@ -302,9 +302,16 @@ async function avanzar() {
   const resultado = await pedir("update");
   corriendo = resultado.running;
   await actualizarAgentes();
-  const textoEstado = corriendo ? "" : " (la simulación se detuvo)";
-  document.getElementById("info").textContent =
-    `step ${resultado.currentStep} · ${Object.keys(coches).length} coches · ${resultado.cochesLlegaron} llegaron${textoEstado}`;
+
+  //métricas que manda /update
+  document.getElementById("mStep").textContent = resultado.currentStep;
+  document.getElementById("mEnMapa").textContent = resultado.cochesEnMapa;
+  document.getElementById("mEntrando").textContent = resultado.cochesEntrando;
+  document.getElementById("mLlegados").textContent = resultado.cochesLlegaron;
+  document.getElementById("mTotal").textContent = resultado.cochesTotal;
+
+  //el texto junto al título ya solo avisa si la simulación se detuvo
+  document.getElementById("info").textContent = corriendo ? "" : "(la simulación se detuvo)";
 }
 
 //& arma la matriz de un objeto: M = T · Ry · S
