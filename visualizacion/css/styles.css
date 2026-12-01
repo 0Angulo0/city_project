@@ -3,7 +3,7 @@
 }
 
 body {
-    background-color: White;
+    background-color: rgb(69, 17, 17);
     width: 100vw;
     height: 100vh;
     box-sizing: border-box;
@@ -22,7 +22,7 @@ body {
 
 #headerContainer{
   grid-area: header;
-  background-color: HotPink;
+  background-color: rgb(204, 161, 6);
   width: 100%;
   height: 100%;
   margin: 0;
@@ -46,6 +46,10 @@ canvas {
 
 #canvas {
   background-color: White;
+  /* imagen de fondo detrás de la ciudad (webgl pinta su fondo transparente para que se vea) */
+  background-image: url('../assets/textures/fondo.png');
+  background-size: cover;       /* llena todo el canvas sin deformarse */
+  background-position: center;
   grid-area: main;
 }
 
