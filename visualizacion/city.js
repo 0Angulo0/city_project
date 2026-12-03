@@ -16,6 +16,15 @@ import { variantesEdificios } from './edificios';
 import vsGLSL from './assets/shaders/vs_ciudad.glsl?raw';
 import fsGLSL from './assets/shaders/fs_ciudad.glsl?raw';
 
+// cielo (skybox): el shader que solo copia la textura y las 5 imágenes
+import vsCieloGLSL from './assets/shaders/vs_flat_texture.glsl?raw';
+import fsCieloGLSL from './assets/shaders/fs_flat_texture.glsl?raw';
+import cieloFrente from './assets/textures/cielo_frente.png';
+import cieloDerecha from './assets/textures/cielo_derecha.png';
+import cieloAtras from './assets/textures/cielo_atras.png';
+import cieloIzquierda from './assets/textures/cielo_izquierda.png';
+import cieloArriba from './assets/textures/cielo_arriba.png';
+
 // modelos 3d (de la clase de gráficas); ?raw los trae como texto para el parser
 import cocheObj from './assets/models/car-2024-301.obj?raw';
 import cocheMtl from './assets/models/car-2024-301.mtl?raw';
@@ -42,6 +51,7 @@ const opciones = {
   pausa: false,
   intervaloCoches: 10, // cada cuántos steps salen coches
   cochesPorEsquina: 1, // cuántos coches suma cada esquina en cada salida
+  stepsPorDia: 200, // cuántos steps dura un día completo (día y noche)
 };
 
 // luces de los semáforos
@@ -73,6 +83,23 @@ const FOCO_ROJO = [-0.15, 1.99, 0.1];
 // ángulo del coche según la dirección de su calle;
 const ANGULO_DIRECCION = { Right: 0, Up: Math.PI / 2, Left: Math.PI, Down: -Math.PI / 2 };
 
+// cielo: alto de las paredes; la base es el borde del mapa a la altura del suelo (y = 0)
+const ALTO_CIELO = 20;
+// color del suelo oscuro que se ve donde el cubo no tiene cara de abajo
+const SUELO = [0.16, 0.1, 0.18];
+// color con el que se tiñen el cielo y las luces según la hora
+const CIELO = {
+  dia: [1, 1, 1, 1],
+  atardecer: [1.0, 0.55, 0.4, 1],
+  noche: [0.12, 0.15, 0.32, 1],
+};
+// radio del círculo que recorre el sol y en qué punto del día arranca (0 = amanecer, 0.25 = mediodía)
+const RADIO_SOL = 35;
+const FASE_INICIAL = 0.15;
+// coordenadas de textura de cada plano del cielo (v = 0 es la parte de arriba de la imagen)
+const UV_PARED = [[0, 1], [1, 1], [1, 0], [0, 0]];
+const UV_TECHO = [[0, 0], [1, 0], [1, 1], [0, 1]];
+
 const scene = new Scene3D();
 let gl = undefined;
 let programa = undefined;
@@ -80,6 +107,15 @@ let programa = undefined;
 const modelos = {};
 // la luz general de la ciudad (el sol)
 let sol = undefined;
+
+// el cielo: el programa de su shader y sus 5 planos
+let programaCielo = undefined;
+const cielo = [];
+// colores del sol sin el tinte de la hora (el menú cambia estos) y el centro de la ciudad
+let solBase = undefined;
+let centroCiudad = [0, 0];
+// el step actual del servidor, para mover el sol
+let stepActual = 0;
 
 // alto del mapa, para voltear el eje z
 let altoMapa = 0;
@@ -96,6 +132,7 @@ const semaforoDeLuz = {};
 let transcurrido = 0;
 let antes = 0;
 let corriendo = true;
+
 
 
 //& pide algo al servidor y regresa la respuesta ya convertida de JSON
@@ -303,6 +340,7 @@ async function actualizarAgentes() {
 async function avanzar() {
   const resultado = await pedir("update");
   corriendo = resultado.running;
+  stepActual = resultado.currentStep;
   await actualizarAgentes();
 
   //métricas que manda /update
@@ -423,6 +461,87 @@ function vistaProyeccion() {
   return M4.multiply(proyeccion, M4.inverse(camara));
 }
 
+//& crea los 5 planos del cielo (4 paredes y el techo) pegados a la orilla del mapa, cada uno con su textura
+//in: el ancho y el alto del mapa. out: nada
+function crearCielo(ancho, alto) {
+  //la orilla del mapa: cada celda ocupa 1 de ancho alrededor de su posición
+  const x0 = -0.5, x1 = ancho - 0.5;
+  const z0 = -0.5, z1 = alto - 0.5;
+  const B = ALTO_CIELO;
+
+  //la imagen mide 1360 x 1236: si la pared es más baja que la imagen entera, se recorta la parte de arriba en lugar de aplastarla
+  const visible = Math.min(1, B / (ancho * 1236 / 1360));
+  const vArriba = 1 - visible;
+  const uvPared = [[0, 1], [1, 1], [1, vArriba], [0, vArriba]];
+
+  //las paredes nacen en el suelo (y = 0) y suben hasta B, donde está el techo; las esquinas van vistas desde adentro: abajo-izquierda, abajo-derecha, arriba-derecha y arriba-izquierda
+  const planos = [
+    { textura: cieloFrente, uv: uvPared, esquinas: [[x0, 0, z0], [x1, 0, z0], [x1, B, z0], [x0, B, z0]] },
+    { textura: cieloDerecha, uv: uvPared, esquinas: [[x1, 0, z0], [x1, 0, z1], [x1, B, z1], [x1, B, z0]] },
+    { textura: cieloAtras, uv: uvPared, esquinas: [[x1, 0, z1], [x0, 0, z1], [x0, B, z1], [x1, B, z1]] },
+    { textura: cieloIzquierda, uv: uvPared, esquinas: [[x0, 0, z1], [x0, 0, z0], [x0, B, z0], [x0, B, z1]] },
+    { textura: cieloArriba, uv: UV_TECHO, esquinas: [[x0, B, z0], [x1, B, z0], [x1, B, z1], [x0, B, z1]] },
+  ];
+  for (const plano of planos) {
+    const arrays = {
+      a_position: { numComponents: 3, data: plano.esquinas.flat() },
+      a_texCoord: { numComponents: 2, data: plano.uv.flat() },
+      indices: { numComponents: 3, data: [0, 1, 2, 0, 2, 3] },
+    };
+    const bufferInfo = twgl.createBufferInfoFromArrays(gl, arrays);
+    cielo.push({
+      bufferInfo: bufferInfo,
+      vao: twgl.createVAOFromBufferInfo(gl, programaCielo, bufferInfo),
+      textura: twgl.createTexture(gl, { src: plano.textura, min: gl.LINEAR, mag: gl.LINEAR, wrap: gl.CLAMP_TO_EDGE }),
+    });
+  }
+}
+//& dibuja el cielo pegado a la orilla del mapa
+//in: la matriz de vista-proyección y el color con el que se tiñe el cielo. out: nada
+function dibujarCielo(viewProjection, tinte) {
+  gl.useProgram(programaCielo.program);
+  //el cielo no tapa nada: no escribe en la profundidad; el culling sigue prendido para que las paredes de enfrente (vistas desde afuera) no se dibujen
+  gl.depthMask(false);
+  for (const plano of cielo) {
+    twgl.setUniforms(programaCielo, { u_worldViewProjection: viewProjection, u_texture: plano.textura, u_tinte: tinte });
+    gl.bindVertexArray(plano.vao);
+    twgl.drawBufferInfo(gl, plano.bufferInfo);
+  }
+  gl.depthMask(true);
+}
+
+//& mezcla dos colores
+//in: los colores a y b y qué tanto de b (0 a 1). out: el color mezclado
+function mezclar(a, b, t) {
+  return a.map((v, i) => v + (b[i] - v) * t);
+}
+
+//& escoge el color del cielo según qué tan alto está el sol
+//in: la altura del sol (-1 abajo, 0 en el horizonte, 1 arriba). out: el color (r, g, b, a)
+function colorCielo(altura) {
+  if (altura > 0) {
+    return mezclar(CIELO.atardecer, CIELO.dia, Math.min(1, altura / 0.4));
+  }
+  return mezclar(CIELO.atardecer, CIELO.noche, Math.min(1, -altura / 0.3));
+}
+
+//& mueve el sol en un círculo según la hora y tiñe sus luces con el color del cielo
+//in: la fase del día (0 a 1, un día completo). out: el color del cielo
+function actualizarSol(fase) {
+  const angulo = fase * 2 * Math.PI;
+  const altura = Math.sin(angulo);
+  //de 0 a 0.5 el sol cruza el cielo (día) y de 0.5 a 1 pasa por debajo de la ciudad (noche)
+  sol.position.x = centroCiudad[0] - RADIO_SOL * Math.cos(angulo);
+  sol.position.y = RADIO_SOL * altura;
+  sol.position.z = centroCiudad[1] + 10;
+
+  const color = colorCielo(altura);
+  sol.ambient = solBase.ambient.map((v, i) => v * color[i]);
+  sol.diffuse = solBase.diffuse.map((v, i) => v * color[i]);
+  sol.specular = solBase.specular.map((v, i) => v * color[i]);
+  return color;
+}
+
 //& dibuja la escena en cada cuadro y pide un step nuevo cuando pasa el tiempo de un step
 //in: nada. out: nada
 async function dibujarEscena() {
@@ -434,14 +553,18 @@ async function dibujarEscena() {
 
   twgl.resizeCanvasToDisplaySize(gl.canvas);
   gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
-  // fondo transparente: así se ve la imagen fondo.png que está detrás del canvas (en css/styles.css)
-  gl.clearColor(0, 0, 0, 0);
+  //el sol se mueve con los steps (fase de 0 a 1 es un día completo) y de ahí sale el color del cielo
+  const fase = (FASE_INICIAL + (stepActual + avance) / opciones.stepsPorDia) % 1;
+  const colorDelCielo = actualizarSol(fase);
+  //el fondo es el suelo oscuro que se ve por donde el cubo no tiene cara de abajo
+  gl.clearColor(SUELO[0] * colorDelCielo[0], SUELO[1] * colorDelCielo[1], SUELO[2] * colorDelCielo[2], 1);
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   gl.enable(gl.CULL_FACE);
   gl.enable(gl.DEPTH_TEST);
 
   scene.camera.checkKeys();
   const viewProjection = vistaProyeccion();
+  dibujarCielo(viewProjection, colorDelCielo);
   gl.useProgram(programa.program);
 
   // las luces de los semáforos van en dos arreglos largos;
@@ -508,6 +631,9 @@ function prepararLuz(ancho, alto) {
     [0.5686, 0.2549, 0.6745, 1.0], // especular
   );
   scene.addLight(sol);
+  //se guardan los colores originales del sol, porque cada cuadro se les aplica el tinte de la hora
+  solBase = { ambient: [...sol.ambient], diffuse: [...sol.diffuse], specular: [...sol.specular] };
+  centroCiudad = [ancho / 2, alto / 2];
 }
 
 //& manda al servidor cada cuántos steps salen coches y cuántos suma cada esquina
@@ -528,14 +654,12 @@ function prepararMenu() {
   carpetaCoches.add(opciones, 'intervaloCoches', 1, 50).step(1).name('cada cuántos steps').onFinishChange(enviarConfig);
   carpetaCoches.add(opciones, 'cochesPorEsquina', 1, 10).step(1).name('coches por esquina').onFinishChange(enviarConfig);
 
-  // controles de la luz
+  // controles de la luz y del ciclo día/noche
   const carpetaLuz = gui.addFolder('Luz:');
-  carpetaLuz.add(sol.position, 'x', -20, 60).decimals(1);
-  carpetaLuz.add(sol.position, 'y', 1, 60).decimals(1);
-  carpetaLuz.add(sol.position, 'z', -20, 60).decimals(1);
-  carpetaLuz.addColor(sol, 'ambient');
-  carpetaLuz.addColor(sol, 'diffuse');
-  carpetaLuz.addColor(sol, 'specular');
+  carpetaLuz.add(opciones, 'stepsPorDia', 20, 1000).step(10).name('steps por día');
+  carpetaLuz.addColor(solBase, 'ambient');
+  carpetaLuz.addColor(solBase, 'diffuse');
+  carpetaLuz.addColor(solBase, 'specular');
   carpetaLuz.close();
 }
 
@@ -549,6 +673,7 @@ function prepararModelos() {
   modelos.edificios = variantesEdificios().map(prepararModelo);
 }
 
+
 //& arranca todo: webgl, el modelo en el servidor, la escena y el ciclo de dibujo
 //in: nada. out: nada
 async function main() {
@@ -558,11 +683,15 @@ async function main() {
 
   prepararModelos();
 
+  programaCielo = twgl.createProgramInfo(gl, [vsCieloGLSL, fsCieloGLSL]);
+
+
   try {
     const mapa = await pedir("init", true);
     altoMapa = mapa.height;
     prepararCamara(mapa.width, mapa.height);
     prepararLuz(mapa.width, mapa.height);
+    crearCielo(mapa.width, mapa.height);
     await cargarFijos();
     await actualizarAgentes();
     //el /init reinicia el modelo con los valores del servidor, así que se le vuelven a mandar los del menú

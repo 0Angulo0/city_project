@@ -10,9 +10,11 @@ in vec2 v_texCoord;
 
 uniform sampler2D u_texture;
 
+uniform vec4 u_tinte;
+
 out vec4 outColor;
 
 void main() {
     // Use the color of the texture on the object
-    outColor = texture(u_texture, v_texCoord);
+        outColor = texture(u_texture, v_texCoord) * u_tinte;
 }
