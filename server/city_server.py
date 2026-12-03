@@ -4,6 +4,11 @@
 import argparse
 from flask import Flask, jsonify, request
 from flask_cors import CORS
+import numpy
+import os
+import matplotlib
+matplotlib.use("Agg") #el servidor no tiene ventana, solo guarda las imágenes
+from matplotlib import pyplot
 
 #& importamos los agentes para usar sus funciones
 from traffic_base.model import CityModel, MAP_FILE
@@ -21,6 +26,34 @@ CORS(app)
 configuracion = {}
 modelo = None
 
+#& guarda las tres matrices (adyacencia, transiciones y probabilidad) como imágenes en la carpeta matrices
+#in: nada. out: JSON con el step en el que se guardaron
+@app.route("/matrices")
+def matrices():
+    os.makedirs("matrices", exist_ok=True)
+    lasMatrices = {
+        "adyacencia": modelo.estados,
+        "transiciones": modelo.transiciones,
+        "probabilidad": modelo.matrizProbabilidad(),
+    }
+    for nombre, matriz in lasMatrices.items():
+        #las matrices son muy grandes y casi vacías, así que cada entrada distinta de cero se dibuja como un punto
+        filas, columnas = numpy.nonzero(matriz)
+        pyplot.figure(figsize=(8, 8))
+        puntos = pyplot.scatter(columnas, filas, c=matriz[filas, columnas], s=6, cmap="viridis")
+        #el eje y va hacia abajo para que se vea igual que con matshow
+        pyplot.xlim(0, matriz.shape[1])
+        pyplot.ylim(matriz.shape[0], 0)
+        pyplot.gca().set_aspect("equal")
+        pyplot.xlabel("celda destino")
+        pyplot.ylabel("celda origen")
+        pyplot.title(nombre)
+        #con la matriz vacía no hay valores para la barra de color
+        if len(filas) > 0:
+            pyplot.colorbar(puntos)
+        pyplot.savefig(f"matrices/{nombre}.png")
+        pyplot.close()
+    return jsonify({"message": "Matrices guardadas en la carpeta matrices", "currentStep": modelo.steps})
 
 #& lee los parámetros que se escriben al correr el servidor
 #in: nada, lee la línea de comandos. out: objeto con los parámetros ya leídos

@@ -6,6 +6,7 @@ from .agent import *
 from .car import Car
 from .graph import matrizEstados, inferirDireccionSemaforo
 import json
+import numpy
 
 # mapa que se usa en la simulación
 MAP_FILE = "city_files/2025_base.txt"
@@ -88,6 +89,10 @@ class CityModel(Model):
 
         #matriz de estados S
         self.estados = matrizEstados(self.static_map, (self.width, self.height))
+        
+        #matriz de transiciones T: T[a, b] cuenta cuántas veces un coche se movió de la celda a a la b
+        totalCeldas = self.width * self.height
+        self.transiciones = numpy.zeros((totalCeldas, totalCeldas), dtype=numpy.int32)
 
         #coches que ya llegaron a su destino
         self.cochesLlegaron = 0
@@ -147,6 +152,14 @@ class CityModel(Model):
         #cuántos coches entraron en este step
         self.cochesEntrando += creados
         return creados
+    
+    #& arma la matriz de probabilidad P: la matriz de transiciones T dividida entre la suma de cada renglón
+    #in: nada
+    #out: matriz donde P[a, b] es la probabilidad de que un coche que sale de la celda a vaya a la b
+    def matrizProbabilidad(self):
+        totales = self.transiciones.sum(axis=1, keepdims=True)
+        #si un renglón suma 0 (ningún coche pasó por esa celda) se divide entre 1 para no tener 0/0
+        return self.transiciones / numpy.where(totales == 0, 1, totales)
     
     #& avanza el modelo un step
     #in: nada

@@ -59,6 +59,12 @@ class Car(CellAgent):
         if nuevaDireccion is not None:
             self.direccion = nuevaDireccion
 
+                
+        #cuenta el movimiento en la matriz de transiciones T
+        origen = numeroCelda(self.cell.coordinate, self.forma)
+        llegada = numeroCelda(siguiente.coordinate, self.forma)
+        self.model.transiciones[origen, llegada] += 1
+
         self.cell = siguiente
         self.ruta.moverInicio(numeroCelda(siguiente.coordinate, self.forma))
         self.estado = "moving"
