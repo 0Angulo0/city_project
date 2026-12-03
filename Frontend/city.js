@@ -51,7 +51,7 @@ const opciones = {
   pausa: false,
   intervaloCoches: 10, // cada cuántos steps salen coches
   cochesPorEsquina: 1, // cuántos coches suma cada esquina en cada salida
-  stepsPorDia: 200, // cuántos steps dura un día completo (día y noche)
+  stepsPorDia: 200, // cuántos steps tarda el sol en cruzar el cielo
 };
 
 // luces de los semáforos
@@ -91,9 +91,8 @@ const SUELO = [0.16, 0.1, 0.18];
 const CIELO = {
   dia: [1, 1, 1, 1],
   atardecer: [1.0, 0.55, 0.4, 1],
-  noche: [0.12, 0.15, 0.32, 1],
 };
-// radio del círculo que recorre el sol y en qué punto del día arranca (0 = amanecer, 0.25 = mediodía)
+// radio del medio círculo que recorre el sol y en qué punto del día arranca (0 = amanecer, 0.5 = mediodía)
 const RADIO_SOL = 35;
 const FASE_INICIAL = 0.15;
 // coordenadas de textura de cada plano del cielo (v = 0 es la parte de arriba de la imagen)
@@ -517,20 +516,19 @@ function mezclar(a, b, t) {
 }
 
 //& escoge el color del cielo según qué tan alto está el sol
-//in: la altura del sol (-1 abajo, 0 en el horizonte, 1 arriba). out: el color (r, g, b, a)
+//in: la altura del sol (0 en el horizonte, 1 arriba). out: el color (r, g, b, a)
 function colorCielo(altura) {
-  if (altura > 0) {
-    return mezclar(CIELO.atardecer, CIELO.dia, Math.min(1, altura / 0.4));
-  }
-  return mezclar(CIELO.atardecer, CIELO.noche, Math.min(1, -altura / 0.3));
+  //cerca del horizonte es atardecer y conforme sube se vuelve blanco (día)
+  return mezclar(CIELO.atardecer, CIELO.dia, Math.min(1, altura / 0.4));
 }
 
-//& mueve el sol en un círculo según la hora y tiñe sus luces con el color del cielo
-//in: la fase del día (0 a 1, un día completo). out: el color del cielo
+//& mueve el sol en medio círculo según la hora y tiñe sus luces con el color del cielo
+//in: la fase del día (0 = sale el sol, 0.5 = mediodía, 1 = se mete). out: el color del cielo
 function actualizarSol(fase) {
-  const angulo = fase * 2 * Math.PI;
+  //el ángulo va de 0 a 180 grados (pi): el sol hace medio círculo encima de la ciudad
+  //cos mueve el sol de un lado al otro y sin lo sube y lo baja; al terminar vuelve a salir por el mismo lado
+  const angulo = fase * Math.PI;
   const altura = Math.sin(angulo);
-  //de 0 a 0.5 el sol cruza el cielo (día) y de 0.5 a 1 pasa por debajo de la ciudad (noche)
   sol.position.x = centroCiudad[0] - RADIO_SOL * Math.cos(angulo);
   sol.position.y = RADIO_SOL * altura;
   sol.position.z = centroCiudad[1] + 10;
@@ -626,9 +624,9 @@ function prepararLuz(ancho, alto) {
   sol = new Light3D(
     0,
     [ancho / 2 + 10, 30, alto / 2 + 10], // posición
-    [ 0.776, 0.318, 0.318, 1.0], // ambiental
-    [0.3804, 0.2078, 0.5137, 1.0], // difusa
-    [0.5686, 0.2549, 0.6745, 1.0], // especular
+    [0.35, 0.35, 0.35, 1.0], // ambiental
+    [1.0, 1.0, 1.0, 1.0], // difusa
+    [0.3, 0.3, 0.3, 1.0], // especular
   );
   scene.addLight(sol);
   //se guardan los colores originales del sol, porque cada cuadro se les aplica el tinte de la hora
@@ -654,7 +652,7 @@ function prepararMenu() {
   carpetaCoches.add(opciones, 'intervaloCoches', 1, 50).step(1).name('cada cuántos steps').onFinishChange(enviarConfig);
   carpetaCoches.add(opciones, 'cochesPorEsquina', 1, 10).step(1).name('coches por esquina').onFinishChange(enviarConfig);
 
-  // controles de la luz y del ciclo día/noche
+  // controles de la luz y de qué tan rápido cruza el sol
   const carpetaLuz = gui.addFolder('Luz:');
   carpetaLuz.add(opciones, 'stepsPorDia', 20, 1000).step(10).name('steps por día');
   carpetaLuz.addColor(solBase, 'ambient');

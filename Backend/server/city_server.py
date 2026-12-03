@@ -6,6 +6,8 @@ from flask import Flask, jsonify, request
 from flask_cors import CORS
 import numpy
 import os
+import json
+import requests
 import matplotlib
 matplotlib.use("Agg") #el servidor no tiene ventana, solo guarda las imágenes
 from matplotlib import pyplot
@@ -15,9 +17,23 @@ from traffic_base.model import CityModel, MAP_FILE
 from traffic_base.agent import Road, Obstacle, Destination
 from traffic_base.car import Car
 
-PUERTO = 8585
+# en docker el puerto y el host llegan como variables de entorno (ver Dockerfile y docker-compose.yml);
+# sin docker se usan los de siempre
+PUERTO = int(os.environ.get("FLASK_PORT", "8585"))
+HOST = os.environ.get("FLASK_HOST", "localhost")
 SEMILLA = 42
 INTERVALO_COCHES = 10
+
+# concurso: a dónde se mandan los resultados y con qué datos del equipo
+# (se cambian en docker-compose.yml o con variables de entorno, sin tocar el código)
+#   validate_attempt = solo prueba que el mensaje llegue bien; attempt = sí lo registra en el concurso
+CONCURSO_URL = os.environ.get("CONCURSO_URL", "http://localhost:5000/api/")
+CONCURSO_ENDPOINT = os.environ.get("CONCURSO_ENDPOINT", "validate_attempt")
+CONCURSO_YEAR = int(os.environ.get("CONCURSO_YEAR", "2025"))
+CONCURSO_CLASSROOM = int(os.environ.get("CONCURSO_CLASSROOM", "0"))
+CONCURSO_EQUIPO = os.environ.get("CONCURSO_EQUIPO", "Equipo")
+# cada cuántos steps se mandan los resultados (y una vez más cuando la simulación se detiene)
+CONCURSO_CADA = 50
 
 app = Flask("Ciudad") # se permite que la página de vite le haga peticiones al servidor
 CORS(app)
@@ -55,6 +71,35 @@ def matrices():
         pyplot.close()
     return jsonify({"message": "Matrices guardadas en la carpeta matrices", "currentStep": modelo.steps})
 
+#& manda los resultados de la simulación a la página del concurso (código del profe)
+#in: nada. out: la respuesta del concurso, o un mensaje si no se pudo conectar
+def reportarConcurso():
+    data = {
+        "year": CONCURSO_YEAR,
+        "classroom": CONCURSO_CLASSROOM,
+        "name": CONCURSO_EQUIPO,
+        "current_cars": len(modelo.agents_by_type.get(Car, [])),  # coches en el mapa ahorita
+        "total_arrived": modelo.cochesLlegaron,                   # coches que ya llegaron
+        "total_spawned": modelo.cochesTotal,                      # coches creados en total
+    }
+    headers = {"Content-Type": "application/json"}
+    try:
+        # timeout para que la simulación no se quede trabada si el concurso no contesta
+        response = requests.post(CONCURSO_URL + CONCURSO_ENDPOINT, data=json.dumps(data), headers=headers, timeout=2)
+        print("Concurso step", modelo.steps, "request", "successful" if response.status_code == 200 else "failed",
+              "Status code:", response.status_code, "Response:", response.text)
+        return {"enviado": data, "status": response.status_code, "respuesta": response.text}
+    except requests.RequestException:
+        # si la página del concurso no está prendida, solo se avisa y la simulación sigue
+        print("Concurso: no se pudo conectar con", CONCURSO_URL + CONCURSO_ENDPOINT)
+        return {"enviado": data, "status": None, "respuesta": "no se pudo conectar con el concurso"}
+
+#& manda los resultados al concurso en este momento (para probar la conexión)
+#in: nada. out: JSON con lo que se mandó y lo que contestó el concurso
+@app.route("/reportar")
+def reportar():
+    return jsonify(reportarConcurso())
+
 #& lee los parámetros que se escriben al correr el servidor
 #in: nada, lee la línea de comandos. out: objeto con los parámetros ya leídos
 def leerParametros():
@@ -76,6 +121,8 @@ def crearModelo():
     parametros = configuracion["parametros"]
     modelo = CityModel(N=0, seed=parametros.semilla, archivoMapa=parametros.mapa,
                        intervaloCoches=parametros.intervaloCoches)
+    # el reporte final al concurso se manda una sola vez por simulación
+    configuracion["finReportado"] = False
 
 #& arma la posición de un agente como la espera webgl
 #in: el agente. out: diccionario con su id y su posición (x, y, z)
@@ -95,7 +142,7 @@ def inicio():
     return jsonify({
         "message": "Servidor de la ciudad corriendo. La visualización se abre con vite, no aquí.",
         "direcciones": ["/init", "/getCars", "/getTrafficLights", "/getRoads",
-                        "/getObstacles", "/getDestinations", "/update"],
+                        "/getObstacles", "/getDestinations", "/update", "/config", "/matrices", "/reportar"],
     })
 
 #& crea el modelo de nuevo, se llama al abrir la pagina
@@ -159,6 +206,13 @@ def destinos():
 def actualizar():
     if modelo.running:
         modelo.step()
+        # cada CONCURSO_CADA steps se mandan los resultados al concurso
+        if modelo.steps % CONCURSO_CADA == 0:
+            reportarConcurso()
+    elif not configuracion["finReportado"]:
+        # la simulación se detuvo: se manda el resultado final una vez
+        reportarConcurso()
+        configuracion["finReportado"] = True
     return jsonify({
         "message": f"Modelo en el step {modelo.steps}",
         "currentStep": modelo.steps,
@@ -189,7 +243,9 @@ def main():
     crearModelo()
     parametros = configuracion["parametros"]
     print(f"Mapa: {parametros.mapa} ({modelo.width} x {modelo.height}), servidor en http://localhost:{parametros.puerto}")
-    app.run(host="localhost", port=parametros.puerto, debug=False, use_reloader=False) #sin el reloader de flask, porque reiniciaría el servidor y crearía el modelo dos veces
+    print(f"Concurso: {CONCURSO_URL}{CONCURSO_ENDPOINT} cada {CONCURSO_CADA} steps (equipo '{CONCURSO_EQUIPO}', salón {CONCURSO_CLASSROOM}, año {CONCURSO_YEAR})")
+    # en docker HOST es 0.0.0.0 para que se pueda entrar desde afuera del contenedor
+    app.run(host=HOST, port=parametros.puerto, debug=False, use_reloader=False) #sin el reloader de flask, porque reiniciaría el servidor y crearía el modelo dos veces
 
 if __name__ == "__main__":
     main()

@@ -1,6 +1,6 @@
 #script de prueba de la fase 2: revisa que los coches lleguen a su destino con d* lite
 #respetando los sentidos de las calles y sin que dos coches queden en la misma celda
-#uso (desde la carpeta principal del repo): python -m tests.test_cars
+#uso (desde la carpeta Backend): python -m tests.test_cars
 
 import sys
 

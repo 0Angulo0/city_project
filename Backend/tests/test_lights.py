@@ -1,5 +1,5 @@
 #script de prueba de la fase 3: revisa que en ninguna intersección las dos calles estén en verde al mismo tiempo
-#uso (desde la carpeta principal del repo): python -m tests.test_lights
+#uso (desde la carpeta Backend): python -m tests.test_lights
 
 import sys
 

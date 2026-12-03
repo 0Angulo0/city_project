@@ -1,0 +1,31 @@
+services:
+  backend:
+    build:
+      context: ./Backend
+      dockerfile: Dockerfile
+    ports:
+      - "8585:8585"
+    environment:
+      FLASK_HOST: "0.0.0.0"
+      FLASK_PORT: "8585"
+      FLASK_DEBUG: "false"
+      # concurso: dentro de docker "localhost" es el contenedor, por eso se usa host.docker.internal
+      # para llegar a la compu; en el salón se cambia por la dirección que dé el profe
+      CONCURSO_URL: "http://host.docker.internal:5000/api/"
+      # validate_attempt solo prueba la conexión; attempt registra el resultado
+      CONCURSO_ENDPOINT: "validate_attempt"
+      CONCURSO_YEAR: "2025"
+      CONCURSO_CLASSROOM: "0"
+      CONCURSO_EQUIPO: "Equipo "
+    extra_hosts:
+      # en linux host.docker.internal no existe solo; esta línea lo crea
+      - "host.docker.internal:host-gateway"
+
+  frontend:
+    build:
+      context: ./Frontend
+      dockerfile: Dockerfile
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend

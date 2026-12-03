@@ -1,5 +1,5 @@
 #script de prueba de la fase 1: lee el mapa, imprime lo que entendió el modelo y valida la matriz de estados S
-#uso (desde la carpeta principal del repo): python -m tests.test_map
+#uso (desde la carpeta Backend): python -m tests.test_map
 
 import sys
 
