@@ -152,7 +152,6 @@ class CityModel(Model):
         return creados
     
     #& condición de paro: ya no se pueden agregar más coches. Pasa cuando las 4 esquinas tienen un coche
-    #  que no se movió; si siguen así 20 steps seguidos es un atasco y no solo una espera
     #in: nada
     #out: nada, pone running en False si hay atasco
     def revisarAtasco(self):
@@ -169,26 +168,24 @@ class CityModel(Model):
             self.running = False
 
     #& arma la matriz de probabilidad P: la matriz de transiciones T dividida entre la suma de cada renglón
-    #in: nada
-    #out: matriz donde P[a, b] es la probabilidad de que un coche que sale de la celda a vaya a la b
+    #in: nada. out: matriz donde P[a, b] es la probabilidad de que un coche que sale de la celda a vaya a la b
     def matrizProbabilidad(self):
         totales = self.transiciones.sum(axis=1, keepdims=True)
         #si un renglón suma 0 (ningún coche pasó por esa celda) se divide entre 1 para no tener 0/0
         return self.transiciones / numpy.where(totales == 0, 1, totales)
     
     #& avanza el modelo un step
-    #in: nada
-    #out: nada
+    #in: nada. out: nada
     def step(self):
         #si en este step no entra ningún coche, entrando queda en 0
         self.cochesEntrando = 0
         self.agents.shuffle_do("step")
 
-        #cada intervaloCoches steps las esquinas suman coches a su fila (mesa ya sumó 1 a self.steps antes de llamar a step)
+        #cada intervaloCoches steps las esquinas suman coches a su fila
         if self.intervaloCoches > 0 and self.steps % self.intervaloCoches == 0:
             self.crearCochesEnInicios()
         else:
-            #los coches que quedaron esperando salen en cuanto se libera su esquina
+        #los coches que quedaron esperando salen en cuanto se libera su esquina
             self.liberarCoches()
 
         self.revisarAtasco()

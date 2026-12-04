@@ -1,4 +1,4 @@
-# con base en el Dockerfile del profe
+# con base en el Dockerfile de la clase
 # imagen del backend: el modelo de la ciudad (mesa) y el servidor flask en el puerto 8585
 FROM python:3.12-slim
 

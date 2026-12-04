@@ -25,7 +25,7 @@ import cieloAtras from './assets/textures/cielo_atras.png';
 import cieloIzquierda from './assets/textures/cielo_izquierda.png';
 import cieloArriba from './assets/textures/cielo_arriba.png';
 
-// modelos 3d (de la clase de gráficas); ?raw los trae como texto para el parser
+// modelos 3d (.obj y .mtl); ?raw los trae como texto para el parser
 import cocheObj from './assets/models/car-2024-301.obj?raw';
 import cocheMtl from './assets/models/car-2024-301.mtl?raw';
 import ruedaObj from './assets/models/wheel.obj?raw';
@@ -661,7 +661,7 @@ function prepararMenu() {
   carpetaLuz.close();
 }
 
-//& prepara todos los modelos: el cubo, los .obj de la clase y las variantes de edificio
+//& prepara todos los modelos: el cubo, los .obj y las variantes de edificio
 //in: nada. out: nada
 function prepararModelos() {
   modelos.cubo = crearCubo();

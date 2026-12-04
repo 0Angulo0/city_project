@@ -29,7 +29,7 @@ Con base en el código de la clase: https://github.com/octavio-navarro/TC2008B
 
 ## Estructura del repositorio
 
-Sigue la plantilla del profe: un `Backend` y un `Frontend`, cada uno con su `Dockerfile`, y un `docker-compose.yml` que levanta los dos.
+Está dividido en un `Backend` y un `Frontend`, cada uno con su `Dockerfile`, y un `docker-compose.yml` que levanta los dos.
 
 * **📄 [docker-compose.yml](./docker-compose.yml)**: levanta el backend (puerto 8585) y el frontend (puerto 5173).
 * **📂 [Backend](./Backend)**: modelo de la ciudad en Mesa y servidor en Flask (Python).
@@ -46,7 +46,7 @@ Sigue la plantilla del profe: un `Backend` y un `Frontend`, cada uno con su `Doc
     * `Dockerfile`: imagen de Node que sirve la página con Vite.
     * `index.html`, `city.js`, `edificios.js`: página y código del cliente.
     * **📂 [libs](./Frontend/libs)**: librerías de matrices, cámara, luces, objetos 3D y carga de modelos OBJ.
-    * **📂 [assets](./Frontend/assets)**: shaders, modelos 3D (de la clase de gráficas) y texturas.
+    * **📂 [assets](./Frontend/assets)**: shaders, modelos 3D y texturas.
 
 ---
 
