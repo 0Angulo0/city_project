@@ -20,135 +20,109 @@ Con base en el código de la clase: https://github.com/octavio-navarro/TC2008B
 ## 📋 Contenido
 
 1. [Estructura del repositorio](#estructura-del-repositorio)
-2. [Requisitos previos](#requisitos-previos)
-3. [Instalación y configuración](#instalación-y-configuración)
-4. [Cómo correr la simulación](#cómo-correr-la-simulación)
-5. [Referencias](#referencias)
-6. [Licencia](#licencia)
+2. [Correr con Docker (forma rápida)](#correr-con-docker-forma-rápida)
+3. [Correr sin Docker](#correr-sin-docker)
+4. [Referencias](#referencias)
+5. [Licencia](#licencia)
 
 ---
 
 ## Estructura del repositorio
 
-Todo se corre desde la carpeta principal del repositorio.
+Está dividido en un `Backend` y un `Frontend`, cada uno con su `Dockerfile`, y un `docker-compose.yml` que levanta los dos.
 
-* **📂 [city_files](./city_files)**: mapas de la ciudad (2021 a 2025), descritos por `mapDictionary.json`. Por defecto se usa `2025_base.txt`.
-* **📂 [traffic_base](./traffic_base)**: modelo de la ciudad en Mesa (Python).
-    * `model.py`: la ciudad; lee el mapa, crea los agentes y saca coches nuevos cada 10 steps.
-    * `agent.py`: semáforos, calles, edificios y destinos.
-    * `car.py`: el coche, con arquitectura de subsunción.
-    * `graph.py`: la matriz de estados S con los movimientos permitidos en las calles.
-    * `dstar_lite.py`: el algoritmo D* Lite con el que cada coche calcula y repara su ruta.
-* **📂 [server](./server)**
-    * `city_server.py`: servidor en Flask que conecta el modelo de Mesa con WebGL.
-    * `server.py`: vista 2D del modelo con Solara (la del código base).
-* **📂 [tests](./tests)**: pruebas del mapa (`test_map.py`), de los coches (`test_cars.py`) y de los semáforos (`test_lights.py`). HECHOS CON AYUDA DE IA PARA REVISAR PROBLEMAS EN EL CÓDIGO
-* **📂 [visualizacion](./visualizacion)**: visualización 3D en WebGL.
-    * `city.html`, `city.js`: página y código del cliente.
-    * **📂 [libs](./visualizacion/libs)**: librerías de matrices, cámara, luces, objetos 3D y carga de modelos OBJ.
-    * **📂 [assets](./visualizacion/assets)**: shaders y texturas.
+* **📄 [docker-compose.yml](./docker-compose.yml)**: levanta el backend (puerto 8585) y el frontend (puerto 5173).
+* **📂 [Backend](./Backend)**: modelo de la ciudad en Mesa y servidor en Flask (Python).
+    * `Dockerfile`, `requirements.txt`: imagen de Python con las librerías que usa el backend.
+    * **📂 [city_files](./Backend/city_files)**: mapas de la ciudad (2021 a 2025), descritos por `mapDictionary.json`. Por defecto se usa `2025_base.txt`.
+    * **📂 [traffic_base](./Backend/traffic_base)**: el modelo.
+        * `model.py`: la ciudad; lee el mapa, crea los agentes, saca coches de las esquinas y lleva las métricas y la matriz de transiciones.
+        * `agent.py`: semáforos, calles, edificios y destinos.
+        * `car.py`: el coche, con arquitectura de subsunción.
+        * `graph.py`: la matriz de estados S con los movimientos permitidos en las calles.
+        * `dstar_lite.py`: el algoritmo D* Lite con el que cada coche calcula y repara su ruta.
+    * **📂 [server](./Backend/server)**: `city_server.py`, el servidor que conecta el modelo con WebGL.
+* **📂 [Frontend](./Frontend)**: visualización 3D en WebGL (Vite).
+    * `Dockerfile`: imagen de Node que sirve la página con Vite.
+    * `index.html`, `city.js`, `edificios.js`: página y código del cliente.
+    * **📂 [libs](./Frontend/libs)**: librerías de matrices, cámara, luces, objetos 3D y carga de modelos OBJ.
+    * **📂 [assets](./Frontend/assets)**: shaders, modelos 3D y texturas.
 
 ---
 
-## Requisitos previos
+## Correr con Docker
 
-Antes de configurar el entorno, asegúrate de tener instalado lo siguiente:
+Solo se necesita **Docker** con Docker Compose ([Descargar Docker](https://docs.docker.com/get-docker/)). No hace falta instalar Python ni Node.
 
-* **Python 3.13+**: [Descargar Python](https://www.python.org/downloads/)
-* **Node.js** (trae `npm` y `npx`, se usan para la visualización): [Descargar Node.js](https://nodejs.org/)
+Desde la carpeta principal del repositorio:
+
+```bash
+docker compose up --build
+```
+
+La primera vez tarda unos minutos porque descarga e instala todo. Cuando termine:
+
+* **Abrir en el navegador:** [http://localhost:5173](http://localhost:5173)
+* El servidor queda en [http://localhost:8585](http://localhost:8585) (solo manda datos, no es una página).
+
+Para pararlo: `Ctrl+C`, y luego `docker compose down`.
+
+**Controles de la página**
+
+* **Flechas:** giran la cámara.
+* **W A S D:** mueven la cámara.
+* **+ / -:** zoom.
+* **Menú de la derecha:** velocidad de la animación, pausa, cada cuántos steps salen coches y cuántos por esquina, y el ciclo de día y noche.
+
+Al abrir (o recargar) la página la simulación se reinicia desde el step 0.
+
+---
+
+## Correr sin Docker
+
+### Requisitos
+
+* **Python 3.12+**: [Descargar Python](https://www.python.org/downloads/)
+* **Node.js 20.19+** (trae `npm` y `npx`): [Descargar Node.js](https://nodejs.org/)
 * **Git**: [Descargar Git](https://git-scm.com/downloads)
 
----
-
-## Instalación y configuración
-
-Recomendamos usar un entorno virtual de Python para manejar las dependencias. Así el proyecto queda aislado de otros proyectos de Python en tu sistema.
-
-### 1. Clonar el repositorio
+### Instalación (solo una vez)
 
 ```bash
 git clone https://github.com/0Angulo0/city_project.git
 cd city_project
-```
-
-### 2. Crear el entorno virtual
-
-Crea un entorno virtual llamado `.agents`:
-
-**Windows / macOS / Linux:**
-
-```bash
 python -m venv .agents
 ```
 
-### 3. Activar el entorno
+Activar el entorno:
 
-**Windows (PowerShell):**
-
-```powershell
-.\.agents\Scripts\Activate
-```
-
-**Windows (Símbolo del sistema / CMD):**
-
-```cmd
-.\.agents\Scripts\activate.bat
-```
-
-**macOS / Linux:**
-
-```bash
-source .agents/bin/activate
-```
+* **Windows (PowerShell):** `.\.agents\Scripts\Activate`
+* **Windows (CMD):** `.\.agents\Scripts\activate.bat`
+* **macOS / Linux:** `source .agents/bin/activate`
 
 *Sabrás que el entorno está activo cuando veas `(.agents)` al inicio de la línea de comandos.*
 
-### 4. Instalar las dependencias
-
-Con el entorno activo, instala los paquetes necesarios.
-
-**Opción A: Con el archivo de requerimientos (recomendada)**
-
 ```bash
-pip install -r requirements.txt
-```
-
-**Opción B: Instalación manual**
-
-Si prefieres instalar los paquetes a mano, ejecuta:
-
-```bash
-pip install -U "mesa[all]"
-pip install flask flask_cors
-```
-
-### 5. Instalar las dependencias de la visualización
-
-Solo se hace una vez:
-
-```bash
-cd visualizacion
+pip install -r Backend/requirements.txt
+cd Frontend
 npm i
 cd ..
 ```
 
----
+### Correr
 
-## Cómo correr la simulación
+Se necesitan **dos terminales abiertas al mismo tiempo**.
 
-Se necesitan **dos terminales abiertas al mismo tiempo**, las dos en la carpeta principal del repositorio.
-
-**Terminal 1: el servidor (modelo de Mesa)**
-
-Con el entorno `.agents` activo:
+**Terminal 1: el backend** (con el entorno `.agents` activo)
 
 ```bash
+cd Backend
 python -m server.city_server
 ```
 
 Debe aparecer `servidor en http://localhost:8585`. Hay que dejar esta terminal abierta.
 
-> Se corre con `python -m` (y no con `python server/city_server.py`) para que Python encuentre la carpeta `traffic_base`.
+> Se corre desde `Backend` con `python -m` (y no con `python server/city_server.py`) para que Python encuentre `traffic_base` y los mapas de `city_files`.
 
 Opciones (todas son opcionales):
 
@@ -161,48 +135,23 @@ Opciones (todas son opcionales):
 
 Por ejemplo: `python -m server.city_server --mapa city_files/2022_base.txt --semilla 7`. Con `--help` se ven todas.
 
-> Si se cambia el puerto, también hay que cambiarlo en `visualizacion/city.js` (`const servidor`).
+> Si se cambia el puerto, también hay que cambiarlo en `Frontend/city.js` (`const servidor`).
 
-**Terminal 2: la página (visualización 3D)**
-
-No necesita el entorno de Python:
+**Terminal 2: el frontend**
 
 ```bash
-cd visualizacion
+cd Frontend
 npx vite
 ```
 
-**Abrir en el navegador:** [http://localhost:5173/city.html](http://localhost:5173/city.html)
-
-Al abrir la página la simulación se reinicia desde el step 0. Para pararlo todo, se usa `Ctrl+C` en cada terminal.
-
-**Controles de la página**
-
-* **Flechas:** giran la cámara.
-* **W A S D:** mueven la cámara.
-* **+ / -:** zoom.
-* **Menú de la derecha:** velocidad de la animación (ms por step) y pausa.
-
-Colores: gris = calles, azul = edificios, amarillo = destinos, verde/rojo = semáforos, rosa = coches.
-
-### Pruebas
-
-Con el entorno `.agents` activo, desde la carpeta principal:
-
-```bash
-python -m tests.test_map      # el mapa y la matriz de estados
-python -m tests.test_cars     # los coches llegan sin chocar (tarda unos 15 s)
-python -m tests.test_lights   # nunca hay verdes cruzados en una intersección
-```
-
-Cada una termina con `Resultado: TODO BIEN` si pasó.
+**Abrir en el navegador:** [http://localhost:5173](http://localhost:5173)
 
 ### Problemas comunes
 
-* **`Not Found` en `http://localhost:8585/`:** el servidor no es una página, solo manda datos. La simulación se ve en `http://localhost:5173/city.html`.
-* **La página dice "no se pudo conectar con city_server.py":** falta prender la terminal 1.
-* **`Port 8585 is in use` / Vite abre en otro puerto:** ya hay un servidor o un Vite prendido en otra terminal. Hay que cerrarlo con `Ctrl+C`.
-* **`ModuleNotFoundError: No module named 'traffic_base'`:** se corrió desde otra carpeta o sin `python -m`.
+* **`Not Found` en `http://localhost:8585/`:** el servidor no es una página, solo manda datos. La simulación se ve en `http://localhost:5173`.
+* **La página dice "no se pudo conectar con city_server.py":** falta prender el backend.
+* **`Port 8585 is in use` / Vite abre en otro puerto:** ya hay un servidor o un Vite prendido (o los contenedores de Docker). Hay que cerrarlo con `Ctrl+C` o `docker compose down`.
+* **`ModuleNotFoundError: No module named 'traffic_base'`:** se corrió desde otra carpeta que no es `Backend`, o sin `python -m`.
 
 ---
 
