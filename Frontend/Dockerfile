@@ -13,5 +13,5 @@ COPY . .
 EXPOSE 5173
 
 # --host 0.0.0.0 para que la página se pueda abrir desde afuera del contenedor
-# la página es http://localhost:5173/city.html
+# la página es http://localhost:5173
 CMD ["npx", "vite", "--host", "0.0.0.0", "--port", "5173"]

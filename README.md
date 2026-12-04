@@ -21,10 +21,9 @@ Con base en el código de la clase: https://github.com/octavio-navarro/TC2008B
 
 1. [Estructura del repositorio](#estructura-del-repositorio)
 2. [Correr con Docker (forma rápida)](#correr-con-docker-forma-rápida)
-3. [Concurso](#concurso)
-4. [Correr sin Docker](#correr-sin-docker)
-5. [Referencias](#referencias)
-6. [Licencia](#licencia)
+3. [Correr sin Docker](#correr-sin-docker)
+4. [Referencias](#referencias)
+5. [Licencia](#licencia)
 
 ---
 
@@ -43,16 +42,15 @@ Sigue la plantilla del profe: un `Backend` y un `Frontend`, cada uno con su `Doc
         * `graph.py`: la matriz de estados S con los movimientos permitidos en las calles.
         * `dstar_lite.py`: el algoritmo D* Lite con el que cada coche calcula y repara su ruta.
     * **📂 [server](./Backend/server)**: `city_server.py`, el servidor que conecta el modelo con WebGL.
-    * **📂 [tests](./Backend/tests)**: pruebas del mapa (`test_map.py`), de los coches (`test_cars.py`) y de los semáforos (`test_lights.py`). HECHOS CON AYUDA DE IA PARA REVISAR PROBLEMAS EN EL CÓDIGO
 * **📂 [Frontend](./Frontend)**: visualización 3D en WebGL (Vite).
     * `Dockerfile`: imagen de Node que sirve la página con Vite.
-    * `city.html`, `city.js`, `edificios.js`: página y código del cliente.
+    * `index.html`, `city.js`, `edificios.js`: página y código del cliente.
     * **📂 [libs](./Frontend/libs)**: librerías de matrices, cámara, luces, objetos 3D y carga de modelos OBJ.
     * **📂 [assets](./Frontend/assets)**: shaders, modelos 3D (de la clase de gráficas) y texturas.
 
 ---
 
-## Correr con Docker (forma rápida)
+## Correr con Docker
 
 Solo se necesita **Docker** con Docker Compose ([Descargar Docker](https://docs.docker.com/get-docker/)). No hace falta instalar Python ni Node.
 
@@ -64,7 +62,7 @@ docker compose up --build
 
 La primera vez tarda unos minutos porque descarga e instala todo. Cuando termine:
 
-* **Abrir en el navegador:** [http://localhost:5173/city.html](http://localhost:5173/city.html)
+* **Abrir en el navegador:** [http://localhost:5173](http://localhost:5173)
 * El servidor queda en [http://localhost:8585](http://localhost:8585) (solo manda datos, no es una página).
 
 Para pararlo: `Ctrl+C`, y luego `docker compose down`.
@@ -77,28 +75,6 @@ Para pararlo: `Ctrl+C`, y luego `docker compose down`.
 * **Menú de la derecha:** velocidad de la animación, pausa, cada cuántos steps salen coches y cuántos por esquina, y el ciclo de día y noche.
 
 Al abrir (o recargar) la página la simulación se reinicia desde el step 0.
-
----
-
-## Concurso
-
-Los resultados se mandan a la página del concurso del profe con [`Backend/concurso.py`](./Backend/concurso.py), con base en el `post_example.py` de [CompetitionSite](https://github.com/gilecheverria/TC2008B/tree/main/CompetitionSite):
-
-| Campo | Qué es |
-|---|---|
-| `year`, `classroom`, `name` | Año, salón y nombre del equipo |
-| `current_cars` | Coches que siguen en el mapa |
-| `total_arrived` | Coches que llegaron a su destino |
-| `total_spawned` | Coches que se crearon en total |
-
-* La dirección del concurso está en **la línea 4** (`url`).
-* `endpoint`: `validate_attempt` solo prueba la conexión y `attempt` registra el resultado.
-* Los números se copian de las métricas de la página.
-
-```bash
-cd Backend
-python concurso.py
-```
 
 ---
 
@@ -168,23 +144,11 @@ cd Frontend
 npx vite
 ```
 
-**Abrir en el navegador:** [http://localhost:5173/city.html](http://localhost:5173/city.html)
-
-### Pruebas
-
-Con el entorno `.agents` activo, desde `Backend`:
-
-```bash
-python -m tests.test_map      # el mapa y la matriz de estados
-python -m tests.test_cars     # los coches llegan sin chocar (tarda unos 15 s)
-python -m tests.test_lights   # nunca hay verdes cruzados en una intersección
-```
-
-Cada una termina con `Resultado: TODO BIEN` si pasó.
+**Abrir en el navegador:** [http://localhost:5173](http://localhost:5173)
 
 ### Problemas comunes
 
-* **`Not Found` en `http://localhost:8585/`:** el servidor no es una página, solo manda datos. La simulación se ve en `http://localhost:5173/city.html`.
+* **`Not Found` en `http://localhost:8585/`:** el servidor no es una página, solo manda datos. La simulación se ve en `http://localhost:5173`.
 * **La página dice "no se pudo conectar con city_server.py":** falta prender el backend.
 * **`Port 8585 is in use` / Vite abre en otro puerto:** ya hay un servidor o un Vite prendido (o los contenedores de Docker). Hay que cerrarlo con `Ctrl+C` o `docker compose down`.
 * **`ModuleNotFoundError: No module named 'traffic_base'`:** se corrió desde otra carpeta que no es `Backend`, o sin `python -m`.
