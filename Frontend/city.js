@@ -49,7 +49,7 @@ const BLANCO = [1, 1, 1, 1];
 const opciones = {
   msPorStep: 300, // cuánto tarda cada step en la animación
   pausa: false,
-  intervaloCoches: 10, // cada cuántos steps salen coches
+  intervaloCoches: 10, // cada cuántos steps salen coches (más grande = menos coches)
   cochesPorEsquina: 1, // cuántos coches suma cada esquina en cada salida
   stepsPorDia: 200, // cuántos steps tarda el sol en cruzar el cielo
 };
@@ -644,7 +644,7 @@ async function enviarConfig() {
 //in: nada. out: nada
 function prepararMenu() {
   const gui = new GUI();
-  gui.add(opciones, 'msPorStep', 50, 1000).step(10).name('ms por step');
+  gui.add(opciones, 'msPorStep', 0, 1000).step(10).name('ms por step');
   gui.add(opciones, 'pausa').name('pausa');
   
   // controles de los coches: slider o se puede escribir el número
@@ -685,15 +685,14 @@ async function main() {
 
 
   try {
-    const mapa = await pedir("init", true);
+    //el modelo se crea con los valores del menú, así la primera salida de coches ya los usa
+    const mapa = await pedir(`init?intervalo=${opciones.intervaloCoches}&cochesPorEsquina=${opciones.cochesPorEsquina}`, true);
     altoMapa = mapa.height;
     prepararCamara(mapa.width, mapa.height);
     prepararLuz(mapa.width, mapa.height);
     crearCielo(mapa.width, mapa.height);
     await cargarFijos();
     await actualizarAgentes();
-    //el /init reinicia el modelo con los valores del servidor, así que se le vuelven a mandar los del menú
-    await enviarConfig();
   } catch (error) {
     document.getElementById("info").textContent = "no se pudo conectar con city_server.py (¿está corriendo?)";
     console.log(error);

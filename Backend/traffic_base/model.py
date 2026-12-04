@@ -102,6 +102,8 @@ class CityModel(Model):
         self.cochesEntrando = 0
 
         self.running = True
+        #cuántos steps seguidos llevan las 4 esquinas tapadas por coches atorados
+        self.stepsAtorados = 0
 
         #cuántos coches suma cada esquina en cada salida
         self.cochesPorEsquina = cochesPorEsquina
@@ -124,7 +126,7 @@ class CityModel(Model):
         self.cochesTotal += 1
         return coche
 
-    #& en una salida cada esquina suma sus coches a la fila y luego se sueltan los que se puedan; si ninguna esquina está libre, la simulación se detiene
+    #& en una salida cada esquina suma sus coches a la fila y luego se sueltan los que se puedan
     #in: nada
     #out: cuántos coches se crearon
     def crearCochesEnInicios(self):
@@ -132,10 +134,6 @@ class CityModel(Model):
             self.pendientes[i] += self.cochesPorEsquina
 
         creados = self.liberarCoches()
-
-        #condición de paro: el tráfico ya llenó todas las entradas de la ciudad
-        if creados == 0:
-            self.running = False
         return creados
 
     #& suelta un coche de la fila de cada esquina que tenga espera y su celda libre
@@ -153,6 +151,23 @@ class CityModel(Model):
         self.cochesEntrando += creados
         return creados
     
+    #& condición de paro: ya no se pueden agregar más coches. Pasa cuando las 4 esquinas tienen un coche
+    #  que no se movió; si siguen así 20 steps seguidos es un atasco y no solo una espera
+    #in: nada
+    #out: nada, pone running en False si hay atasco
+    def revisarAtasco(self):
+        tapadas = 0
+        for celda in self.start_cells:
+            for agente in celda.agents:
+                if isinstance(agente, Car) and agente.estado != "moving":
+                    tapadas += 1
+        if tapadas == len(self.start_cells):
+            self.stepsAtorados += 1
+        else:
+            self.stepsAtorados = 0
+        if self.stepsAtorados >= 20:
+            self.running = False
+
     #& arma la matriz de probabilidad P: la matriz de transiciones T dividida entre la suma de cada renglón
     #in: nada
     #out: matriz donde P[a, b] es la probabilidad de que un coche que sale de la celda a vaya a la b
@@ -175,3 +190,30 @@ class CityModel(Model):
         else:
             #los coches que quedaron esperando salen en cuanto se libera su esquina
             self.liberarCoches()
+
+        self.revisarAtasco()
+
+        import requests
+        import json
+        
+        url = "http://10.49.12.56:5000/api/"
+        endpoint = "attempt"
+
+        data = {
+            "year" : 2026,
+            "classroom" : 322,
+            "name" : "saltadilla",
+            "current_cars": len(self.agents_by_type.get(Car, [])), #coches en el mapa ahorita
+            "total_arrived": self.cochesLlegaron, #coches que ya llegaron a su destino
+            "total_spawned": self.cochesTotal #coches creados en total
+        }
+
+        headers = {
+            "Content-Type": "application/json"
+        }
+
+        response = requests.post(url+endpoint, data=json.dumps(data), headers=headers)
+
+        print("Request " + "successful" if response.status_code == 200 else "failed", "Status code:", response.status_code)
+        print("Response:", response.json())
+    

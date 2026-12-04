@@ -32,7 +32,7 @@ Con base en el código de la clase: https://github.com/octavio-navarro/TC2008B
 
 Sigue la plantilla del profe: un `Backend` y un `Frontend`, cada uno con su `Dockerfile`, y un `docker-compose.yml` que levanta los dos.
 
-* **📄 [docker-compose.yml](./docker-compose.yml)**: levanta el backend (puerto 8585) y el frontend (puerto 5173). Aquí se configuran los datos del concurso.
+* **📄 [docker-compose.yml](./docker-compose.yml)**: levanta el backend (puerto 8585) y el frontend (puerto 5173).
 * **📂 [Backend](./Backend)**: modelo de la ciudad en Mesa y servidor en Flask (Python).
     * `Dockerfile`, `requirements.txt`: imagen de Python con las librerías que usa el backend.
     * **📂 [city_files](./Backend/city_files)**: mapas de la ciudad (2021 a 2025), descritos por `mapDictionary.json`. Por defecto se usa `2025_base.txt`.
@@ -42,7 +42,7 @@ Sigue la plantilla del profe: un `Backend` y un `Frontend`, cada uno con su `Doc
         * `car.py`: el coche, con arquitectura de subsunción.
         * `graph.py`: la matriz de estados S con los movimientos permitidos en las calles.
         * `dstar_lite.py`: el algoritmo D* Lite con el que cada coche calcula y repara su ruta.
-    * **📂 [server](./Backend/server)**: `city_server.py`, el servidor que conecta el modelo con WebGL y manda los resultados al concurso.
+    * **📂 [server](./Backend/server)**: `city_server.py`, el servidor que conecta el modelo con WebGL.
     * **📂 [tests](./Backend/tests)**: pruebas del mapa (`test_map.py`), de los coches (`test_cars.py`) y de los semáforos (`test_lights.py`). HECHOS CON AYUDA DE IA PARA REVISAR PROBLEMAS EN EL CÓDIGO
 * **📂 [Frontend](./Frontend)**: visualización 3D en WebGL (Vite).
     * `Dockerfile`: imagen de Node que sirve la página con Vite.
@@ -82,7 +82,7 @@ Al abrir (o recargar) la página la simulación se reinicia desde el step 0.
 
 ## Concurso
 
-Mientras corre la simulación, el backend manda sus resultados a la página del concurso del profe **cada 50 steps** y **una vez más cuando la simulación se detiene**:
+Los resultados se mandan a la página del concurso del profe con [`Backend/concurso.py`](./Backend/concurso.py), con base en el `post_example.py` de [CompetitionSite](https://github.com/gilecheverria/TC2008B/tree/main/CompetitionSite):
 
 | Campo | Qué es |
 |---|---|
@@ -91,19 +91,14 @@ Mientras corre la simulación, el backend manda sus resultados a la página del 
 | `total_arrived` | Coches que llegaron a su destino |
 | `total_spawned` | Coches que se crearon en total |
 
-Todo se configura en `docker-compose.yml`, en `environment` del `backend` (sin tocar el código):
+* La dirección del concurso está en **la línea 4** (`url`).
+* `endpoint`: `validate_attempt` solo prueba la conexión y `attempt` registra el resultado.
+* Los números se copian de las métricas de la página.
 
-| Variable | Qué es | Valor actual |
-|---|---|---|
-| `CONCURSO_URL` | Dirección del API del concurso | `http://host.docker.internal:5000/api/` |
-| `CONCURSO_ENDPOINT` | `validate_attempt` solo prueba la conexión; `attempt` registra el resultado | `validate_attempt` |
-| `CONCURSO_YEAR` | Año | `2025` |
-| `CONCURSO_CLASSROOM` | Salón | `0` |
-| `CONCURSO_EQUIPO` | Nombre del equipo | `Equipo` |
-
-> Dentro de Docker, `localhost` es el propio contenedor. Por eso, si el concurso corre en la misma computadora se usa `host.docker.internal`. Si corre en otra (la del profe), se pone su dirección, por ejemplo `http://10.0.0.5:5000/api/`.
-
-Para probar la conexión en cualquier momento, abrir [http://localhost:8585/reportar](http://localhost:8585/reportar): manda los números del momento y muestra lo que contestó el concurso. Si el concurso no está prendido, el servidor solo avisa y la simulación sigue.
+```bash
+cd Backend
+python concurso.py
+```
 
 ---
 
@@ -166,12 +161,6 @@ Por ejemplo: `python -m server.city_server --mapa city_files/2022_base.txt --sem
 
 > Si se cambia el puerto, también hay que cambiarlo en `Frontend/city.js` (`const servidor`).
 
-Sin Docker, los datos del concurso se cambian con variables de entorno antes del comando, por ejemplo en Linux/macOS:
-
-```bash
-CONCURSO_EQUIPO="Equipo 1" CONCURSO_CLASSROOM=301 python -m server.city_server
-```
-
 **Terminal 2: el frontend**
 
 ```bash
@@ -199,7 +188,6 @@ Cada una termina con `Resultado: TODO BIEN` si pasó.
 * **La página dice "no se pudo conectar con city_server.py":** falta prender el backend.
 * **`Port 8585 is in use` / Vite abre en otro puerto:** ya hay un servidor o un Vite prendido (o los contenedores de Docker). Hay que cerrarlo con `Ctrl+C` o `docker compose down`.
 * **`ModuleNotFoundError: No module named 'traffic_base'`:** se corrió desde otra carpeta que no es `Backend`, o sin `python -m`.
-* **`Concurso: no se pudo conectar`:** la página del concurso no está prendida o `CONCURSO_URL` está mal. La simulación sigue funcionando.
 
 ---
 

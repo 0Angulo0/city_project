@@ -157,7 +157,7 @@ def pruebaMuchosCoches():
     return errores
 
 
-#& prueba 3: el modelo crea solo los coches cada 10 steps y se detiene si todas las esquinas están ocupadas
+#& prueba 3: el modelo crea solo los coches cada 10 steps y se detiene si las esquinas siguen atoradas 20 steps
 #in: nada
 #out: el número de errores encontrados
 def pruebaCochesAutomaticos():
@@ -188,17 +188,23 @@ def pruebaCochesAutomaticos():
     estado = "sigue corriendo" if modelo.running else f"se detuvo en el step {modelo.steps}"
     print(f"\nCoches automáticos ({modelo.steps} steps): {modelo.cochesLlegaron} llegaron, {activos} en el mapa, {estado}")
 
-    #condición de paro: con un coche parado en cada esquina, el siguiente intento ya no puede crear ninguno
+    #condición de paro: con un coche atorado en cada esquina, se detiene a los 20 steps, no antes
     modelo = CityModel(N=0, intervaloCoches=0)
     for inicio in modelo.start_cells:
-        modelo.crearCoche(inicio)
-    modelo.crearCochesEnInicios()
+        coche = modelo.crearCoche(inicio)
+        coche.estado = "waiting_car"
+    for i in range(20):
+        if not modelo.running:
+            errores += 1
+            print(f"[X] Se detuvo con solo {i} steps de atasco")
+            break
+        modelo.revisarAtasco()
     if modelo.running:
         errores += 1
-        print("[X] Con todas las esquinas ocupadas la simulación no se detuvo")
+        print("[X] Con las 4 esquinas atoradas 20 steps la simulación no se detuvo")
 
     if errores == 0:
-        print("[OK] Los coches salen cada 10 steps y la simulación se detiene si todas las esquinas están ocupadas")
+        print("[OK] Los coches salen cada 10 steps y la simulación se detiene si las esquinas siguen atoradas 20 steps")
     return errores
 
 
